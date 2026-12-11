@@ -284,13 +284,14 @@ class OpenJudyPopulateApiClient:
         if matched and matched.get("id"):
             hearing_id = str(matched["id"])
             hearing_obj["id"] = hearing_id
-            if matched.get("caseId"):
-                hearing_obj["caseId"] = str(matched["caseId"])
             existing_status = str(matched.get("status") or "")
             if existing_status in ("TRANSCRIPTION_COMPLETED", "READY") and not force_reprocess:
                 hearing_obj["status"] = existing_status
 
             meta_payload: Dict[str, Any] = {
+                "caseId": hearing_obj.get("caseId"),
+                "caseNumber": hearing_obj.get("caseNumber"),
+                "processNumber": hearing_obj.get("caseNumber"),
                 "status": hearing_obj.get("status", existing_status or "READY"),
                 "hearingType": hearing_obj.get("hearingType"),
                 "courtJurisdiction": hearing_obj.get("courtJurisdiction", ""),
@@ -323,7 +324,7 @@ class OpenJudyPopulateApiClient:
         hearing_id = str(hearing_obj["id"])
         process_payload = {
             "hearingId": hearing_id,
-            "caseNumber": hearing_obj.get("caseNumber", "0000000-00.2026.8.26.0100"),
+            "caseNumber": hearing_obj.get("caseNumber"),
             "mediaFilename": hearing_obj.get("mediaFilename", "audiencia.mp4"),
             "filename": hearing_obj.get("mediaFilename", "audiencia.mp4"),
             "mediaType": hearing_obj.get("mediaType", "VIDEO"),
@@ -339,14 +340,14 @@ class OpenJudyPopulateApiClient:
         if status in (200, 201, 202):
             return status, resp, url
 
-        params = urllib.parse.urlencode(
-            {
-                "caseNumber": process_payload["caseNumber"],
-                "mediaType": process_payload["mediaType"],
-                "filename": process_payload["mediaFilename"],
-                "forceReprocess": str(force_reprocess).lower(),
-            }
-        )
+        q_dict = {
+            "mediaType": process_payload["mediaType"],
+            "filename": process_payload["mediaFilename"],
+            "forceReprocess": str(force_reprocess).lower(),
+        }
+        if process_payload.get("caseNumber"):
+            q_dict["caseNumber"] = process_payload["caseNumber"]
+        params = urllib.parse.urlencode(q_dict)
         return self.request(
             "transcription",
             f"/api/v1/transcriptions/enqueue/{hearing_id}?{params}",
@@ -473,16 +474,27 @@ def infer_legal_branch(text: str) -> str:
     return "CIVIL"
 
 
-def extract_cnj_or_generate(text: str, index: int) -> str:
+def is_fictitious_cnj(cnj: Optional[str]) -> bool:
+    if not cnj or not str(cnj).strip():
+        return True
+    s = str(cnj).strip()
+    if s.startswith("0000000-"):
+        return True
+    if re.match(r"^100000\d-88\.2026\.8\.26\.0100$", s):
+        return True
+    return False
+
+
+def extract_cnj_if_present(text: str) -> Optional[str]:
+    """Extract a real CNJ case number if present in text; never generate or invent a fictitious CNJ."""
+    if not text:
+        return None
     match = CNJ_REGEX.search(text)
     if match:
-        return match.group(0)
-    digits = re.sub(r"\D", "", text)
-    if len(digits) >= 7:
-        seq = digits[:7]
-    else:
-        seq = f"{1000000 + index:07d}"
-    return f"{seq}-88.2026.8.26.0100"
+        candidate = match.group(0)
+        if not is_fictitious_cnj(candidate):
+            return candidate
+    return None
 
 
 def find_subfolders(base_dir: Path) -> Tuple[Optional[Path], Optional[Path]]:
@@ -517,7 +529,7 @@ def find_subfolders(base_dir: Path) -> Tuple[Optional[Path], Optional[Path]]:
     return cases_dir, hearings_dir
 
 
-def parse_case_from_folder(folder: Path, idx: int) -> Dict[str, Any]:
+def parse_case_from_folder(folder: Path, idx: int) -> Optional[Dict[str, Any]]:
     """Build a case payload from a subfolder containing optional metadata.json/case.json and documents."""
     meta_file = None
     for candidate in ("case.json", "metadata.json", "processo.json", f"{folder.name}.json"):
@@ -533,7 +545,10 @@ def parse_case_from_folder(folder: Path, idx: int) -> Dict[str, Any]:
         except Exception as e:
             print(f"  [!] Warning: Failed to parse {meta_file}: {e}")
 
-    case_number = case_data.get("caseNumber") or extract_cnj_or_generate(folder.name, idx)
+    raw_cn = case_data.get("caseNumber") or case_data.get("processNumber")
+    case_number = (str(raw_cn).strip() if raw_cn and not is_fictitious_cnj(str(raw_cn)) else None) or extract_cnj_if_present(folder.name)
+    if not case_number:
+        return None
     case_id = case_data.get("id") or deterministic_uuid(f"case:{case_number}")
     subject = case_data.get("subject") or folder.name.replace("_", " ").replace("-", " ").title()
     legal_branch = case_data.get("legalBranch") or infer_legal_branch(f"{folder.name} {case_number} {subject}")
@@ -593,14 +608,19 @@ def collect_cases(cases_dir: Optional[Path]) -> List[Dict[str, Any]]:
             continue
 
         if entry.is_dir():
-            cases.append(parse_case_from_folder(entry, idx))
-            idx += 1
+            parsed = parse_case_from_folder(entry, idx)
+            if parsed:
+                cases.append(parsed)
+                idx += 1
         elif entry.is_file() and entry.suffix.lower() == ".json":
             try:
                 raw = json.loads(entry.read_text(encoding="utf-8"))
                 items = raw if isinstance(raw, list) else raw.get("cases", [raw])
                 for item in items:
-                    c_num = item.get("caseNumber") or extract_cnj_or_generate(entry.stem, idx)
+                    raw_cn = item.get("caseNumber") or item.get("processNumber")
+                    c_num = (str(raw_cn).strip() if raw_cn and not is_fictitious_cnj(str(raw_cn)) else None) or extract_cnj_if_present(entry.stem)
+                    if not c_num:
+                        continue
                     item["caseNumber"] = c_num
                     item["id"] = item.get("id") or deterministic_uuid(f"case:{c_num}")
                     item.setdefault("courtJurisdiction", "")
@@ -616,7 +636,9 @@ def collect_cases(cases_dir: Optional[Path]) -> List[Dict[str, Any]]:
             except Exception as e:
                 print(f"  [!] Failed to load JSON case file {entry}: {e}")
         elif entry.is_file() and entry.suffix.lower() in DOC_EXTENSIONS:
-            c_num = extract_cnj_or_generate(entry.stem, idx)
+            c_num = extract_cnj_if_present(entry.stem)
+            if not c_num:
+                continue
             c_id = deterministic_uuid(f"case:{c_num}")
             mime_type, _ = mimetypes.guess_type(entry.name)
             extracted_text = None
@@ -664,8 +686,7 @@ def collect_hearings(hearings_dir: Optional[Path], known_cases: List[Dict[str, A
     if not hearings_dir or not hearings_dir.exists():
         return hearings
 
-    case_by_number = {c["caseNumber"]: c for c in known_cases}
-    default_case = known_cases[0] if known_cases else None
+    case_by_number = {c["caseNumber"]: c for c in known_cases if c.get("caseNumber")}
 
     idx = 1
     for entry in sorted(hearings_dir.iterdir()):
@@ -692,22 +713,22 @@ def collect_hearings(hearings_dir: Optional[Path], known_cases: List[Dict[str, A
                     media_file = item
                     break
 
-            c_num = h_data.get("caseNumber") or extract_cnj_or_generate(entry.name, idx)
-            matched_case = case_by_number.get(c_num) or default_case
-            if matched_case and not CNJ_REGEX.search(entry.name) and not h_data.get("caseNumber"):
-                c_num = matched_case["caseNumber"]
+            raw_cn = h_data.get("caseNumber") or h_data.get("processNumber")
+            c_num = (str(raw_cn).strip() if raw_cn and not is_fictitious_cnj(str(raw_cn)) else None) or extract_cnj_if_present(entry.name)
+            matched_case = case_by_number.get(c_num) if c_num else None
 
-            case_id = h_data.get("caseId") or (matched_case["id"] if matched_case else deterministic_uuid(f"case:{c_num}"))
+            case_id = h_data.get("caseId") or (matched_case["id"] if matched_case else None)
             media_filename = h_data.get("mediaFilename") or (media_file.name if media_file else f"{entry.name}.mp4")
             media_ext = Path(media_filename).suffix.lower()
             media_type = h_data.get("mediaType") or ("VIDEO" if media_ext in VIDEO_EXTENSIONS else "AUDIO")
-            hearing_id = h_data.get("id") or deterministic_uuid(f"hearing:{c_num}:{media_filename}")
+            hearing_id = h_data.get("id") or deterministic_uuid(f"hearing:{media_filename}")
 
             hearings.append(
                 {
                     "id": hearing_id,
                     "caseId": case_id,
                     "caseNumber": c_num,
+                    "processNumber": c_num,
                     "courtJurisdiction": h_data.get("courtJurisdiction")
                     or (matched_case.get("courtJurisdiction") if matched_case else ""),
                     "hearingType": h_data.get("hearingType") or infer_hearing_type(f"{entry.name} {media_filename}"),
@@ -730,13 +751,12 @@ def collect_hearings(hearings_dir: Optional[Path], known_cases: List[Dict[str, A
                 raw = json.loads(entry.read_text(encoding="utf-8"))
                 items = raw if isinstance(raw, list) else raw.get("hearings", raw.get("audiencias", [raw]))
                 for item in items:
-                    c_num = item.get("caseNumber") or (
-                        default_case["caseNumber"] if default_case else extract_cnj_or_generate(entry.stem, idx)
-                    )
-                    matched_case = case_by_number.get(c_num) or default_case
-                    c_id = item.get("caseId") or (matched_case["id"] if matched_case else deterministic_uuid(f"case:{c_num}"))
+                    raw_cn = item.get("caseNumber") or item.get("processNumber")
+                    c_num = (str(raw_cn).strip() if raw_cn and not is_fictitious_cnj(str(raw_cn)) else None) or extract_cnj_if_present(entry.stem)
+                    matched_case = case_by_number.get(c_num) if c_num else None
+                    c_id = item.get("caseId") or (matched_case["id"] if matched_case else None)
                     media_filename = item.get("mediaFilename") or item.get("audioFilename") or f"{entry.stem}_{idx}.mp4"
-                    h_id = item.get("id") or deterministic_uuid(f"hearing:{c_num}:{media_filename}")
+                    h_id = item.get("id") or deterministic_uuid(f"hearing:{media_filename}")
                     media_ext = Path(media_filename).suffix.lower()
                     local_media = hearings_dir / media_filename
 
@@ -745,6 +765,7 @@ def collect_hearings(hearings_dir: Optional[Path], known_cases: List[Dict[str, A
                             "id": h_id,
                             "caseId": c_id,
                             "caseNumber": c_num,
+                            "processNumber": c_num,
                             "courtJurisdiction": item.get("courtJurisdiction")
                             or (matched_case.get("courtJurisdiction") if matched_case else ""),
                             "hearingType": item.get("hearingType") or infer_hearing_type(media_filename),
@@ -771,23 +792,10 @@ def collect_hearings(hearings_dir: Optional[Path], known_cases: List[Dict[str, A
                 continue
             if any(h.get("mediaFilename") == entry.name for h in hearings):
                 continue
-            matched_case = None
-            cnj_match = CNJ_REGEX.search(entry.stem)
-            if cnj_match and cnj_match.group(0) in case_by_number:
-                matched_case = case_by_number[cnj_match.group(0)]
-            else:
-                stem_digits = re.sub(r"\D", "", entry.stem)
-                if len(stem_digits) >= 4:
-                    for c_num_key, c_obj in case_by_number.items():
-                        if stem_digits in re.sub(r"\D", "", c_num_key):
-                            matched_case = c_obj
-                            break
-            if not matched_case and known_cases:
-                matched_case = known_cases[(idx - 1) % len(known_cases)]
-
-            c_num = matched_case["caseNumber"] if matched_case else extract_cnj_or_generate(entry.stem, idx)
-            c_id = matched_case["id"] if matched_case else deterministic_uuid(f"case:{c_num}")
-            h_id = deterministic_uuid(f"hearing:{c_num}:{entry.name}")
+            c_num = extract_cnj_if_present(entry.stem)
+            matched_case = case_by_number.get(c_num) if c_num else None
+            c_id = matched_case["id"] if matched_case else None
+            h_id = deterministic_uuid(f"hearing:{entry.name}")
             media_type = "VIDEO" if entry.suffix.lower() in VIDEO_EXTENSIONS else "AUDIO"
             try:
                 file_size = entry.stat().st_size
@@ -799,6 +807,7 @@ def collect_hearings(hearings_dir: Optional[Path], known_cases: List[Dict[str, A
                     "id": h_id,
                     "caseId": c_id,
                     "caseNumber": c_num,
+                    "processNumber": c_num,
                     "courtJurisdiction": matched_case.get("courtJurisdiction") if matched_case else "",
                     "hearingType": infer_hearing_type(entry.stem),
                     "scheduledDateTime": datetime.now(timezone.utc).isoformat(),
@@ -843,7 +852,7 @@ def print_system_status(client: OpenJudyPopulateApiClient) -> int:
         print(" Hearings Summary:")
         for idx, h in enumerate(hearings, start=1):
             h_id = h.get("id", "")
-            c_num = h.get("caseNumber", "")
+            c_num = h.get("caseNumber") or "Sem processo vinculado"
             fname = h.get("mediaFilename") or h.get("audioFilename") or ""
             st = h.get("status", "")
             prompt_ver = h.get("promptVersion") or ""
@@ -1000,6 +1009,20 @@ def main() -> int:
         )
 
     existing_cases = client.list_cases()
+    # Clean up any previously synthesized fictitious cases from case-service
+    valid_existing_cases: List[Dict[str, Any]] = []
+    for ec in existing_cases:
+        if not isinstance(ec, dict):
+            continue
+        ec_num = str(ec.get("caseNumber") or "")
+        ec_subj = str(ec.get("subject") or "")
+        if is_fictitious_cnj(ec_num) or ec_subj.startswith("Autos vinculados à Audiência"):
+            if not args.dry_run and ec.get("id"):
+                client.request("case", f"/api/v1/cases/{ec['id']}", method="DELETE")
+            continue
+        valid_existing_cases.append(ec)
+    existing_cases = valid_existing_cases
+
     existing_cases_by_num: Dict[str, Dict[str, Any]] = {
         str(c.get("caseNumber")): c for c in existing_cases if isinstance(c, dict) and c.get("caseNumber")
     }
@@ -1008,28 +1031,7 @@ def main() -> int:
     cases = collect_cases(cases_dir) if cases_dir else []
     hearings = collect_hearings(hearings_dir, cases or existing_cases) if hearings_dir else []
 
-    # Synthesize companion cases for any hearings whose CNJ caseNumber is not yet in cases
-    known_case_numbers = {c["caseNumber"] for c in cases} | set(existing_cases_by_num.keys())
-    for h in hearings:
-        c_num = h.get("caseNumber")
-        if c_num and c_num not in known_case_numbers:
-            cases.append(
-                {
-                    "id": h.get("caseId") or deterministic_uuid(f"case:{c_num}"),
-                    "caseNumber": c_num,
-                    "courtJurisdiction": h.get("courtJurisdiction") or "1ª Vara Cível e Empresarial",
-                    "legalBranch": infer_legal_branch(f"{c_num} {h.get('mediaFilename', '')}"),
-                    "subject": f"Autos vinculados à Audiência ({h.get('mediaFilename', c_num)})",
-                    "plaintiffName": "",
-                    "defendantName": "",
-                    "judgeName": "",
-                    "status": "EM_ANDAMENTO",
-                    "documents": [],
-                }
-            )
-            known_case_numbers.add(c_num)
-
-    # 1. Populate Legal Cases via Case Service & Indexer REST APIs
+    # 1. Populate Legal Cases via Case Service & Indexer REST APIs (NEVER synthesize fictitious cases)
     print(f"\n[1/3] Populating Legal Cases via REST API ({len(cases)} total)...")
     populated_cases = 0
 
@@ -1087,8 +1089,12 @@ def main() -> int:
 
     for h in hearings:
         local_media = h.pop("_localMediaPath", None)
-        if h["caseNumber"] in existing_cases_by_num and existing_cases_by_num[h["caseNumber"]].get("id"):
+        if h.get("caseNumber") and h["caseNumber"] in existing_cases_by_num and existing_cases_by_num[h["caseNumber"]].get("id"):
             h["caseId"] = str(existing_cases_by_num[h["caseNumber"]]["id"])
+        elif not h.get("caseNumber"):
+            h["caseId"] = None
+            h["caseNumber"] = None
+            h["processNumber"] = None
 
         if local_media and not args.dry_run:
             src = Path(local_media)
@@ -1126,10 +1132,11 @@ def main() -> int:
         dur_min = round(float(h.get("audioDurationSeconds", 180.0)) / 60.0, 1)
         size_mb = round(float(h.get("audioSizeBytes", 0)) / (1024 * 1024), 1)
 
+        case_label = f"Processo {h['caseNumber']}" if h.get("caseNumber") else "Sem processo vinculado"
         if args.dry_run:
             print(
                 f"  [DRY-RUN] Would upsert Audiência [{h['hearingType']}] "
-                f"Processo {h['caseNumber']} -> {h['mediaFilename']} ({dur_min} min, {size_mb} MB)"
+                f"{case_label} -> {h['mediaFilename']} ({dur_min} min, {size_mb} MB)"
             )
             populated_hearings += 1
             continue
@@ -1147,23 +1154,23 @@ def main() -> int:
             {
                 "id": f"hearing-{h['id']}",
                 "entityType": "HEARING_TRANSCRIPT",
-                "title": f"Audiência {h['mediaFilename']} ({h['caseNumber']})",
-                "caseNumber": h["caseNumber"],
+                "title": f"Audiência {h['mediaFilename']}" + (f" ({h['caseNumber']})" if h.get("caseNumber") else ""),
+                "caseNumber": h.get("caseNumber"),
                 "courtJurisdiction": h["courtJurisdiction"],
-                "content": f"Gravação de audiência judicial ({h['mediaFilename']}) vinculada ao processo {h['caseNumber']}.",
+                "content": f"Gravação de audiência judicial ({h['mediaFilename']}).",
                 "targetUrl": f"/hearings/{h['id']}",
             }
         )
 
         if status_code in (200, 201):
             print(
-                f"  [+] Audiência [{h['hearingType']}] ({action}) Processo {h['caseNumber']} "
+                f"  [+] Audiência [{h['hearingType']}] ({action}) {case_label} "
                 f"-> {h['mediaFilename']} ({dur_min} min, {size_mb} MB, status={h['status']})"
             )
             populated_hearings += 1
         else:
             print(
-                f"  [!] Audiência [{h['hearingType']}] Processo {h['caseNumber']} API returned HTTP {status_code}",
+                f"  [!] Audiência [{h['hearingType']}] {case_label} API returned HTTP {status_code}",
                 file=sys.stderr,
             )
 

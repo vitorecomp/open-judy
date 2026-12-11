@@ -24,6 +24,9 @@ public class CaseResource {
     @Inject
     CaseService caseService;
 
+    @Inject
+    HearingResource hearingResource;
+
     @GET
     @Operation(summary = "List judicial cases with optional filtering")
     public List<JudicialCase> listCases(
@@ -42,6 +45,16 @@ public class CaseResource {
                 .map(Response::ok)
                 .orElse(Response.status(Response.Status.NOT_FOUND))
                 .build();
+    }
+
+    @GET
+    @Path("/{id}/hearings")
+    @Operation(summary = "List all hearings linked to this judicial case (1 Processo -> N Audiências)")
+    public Response getCaseHearings(@PathParam("id") UUID id) {
+        if (caseService.getCase(id).isEmpty()) {
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+        return Response.ok(hearingResource.listHearingsByCase(id)).build();
     }
 
     @GET
@@ -66,7 +79,12 @@ public class CaseResource {
     @Operation(summary = "Update judicial case")
     public Response updateCase(@PathParam("id") UUID id, JudicialCase update) {
         return caseService.updateCase(id, update)
-                .map(Response::ok)
+                .map(updated -> {
+                    if (hearingResource != null) {
+                        hearingResource.syncHearingsForUpdatedCase(updated);
+                    }
+                    return Response.ok(updated);
+                })
                 .orElse(Response.status(Response.Status.NOT_FOUND))
                 .build();
     }
@@ -75,16 +93,26 @@ public class CaseResource {
     @Path("/all")
     @Operation(summary = "Clear all judicial cases")
     public Response clearAllCases() {
+        for (JudicialCase c : caseService.listCases(null, null, null)) {
+            if (hearingResource != null && c.getId() != null) {
+                hearingResource.unlinkHearingsForDeletedCase(c.getId());
+            }
+        }
         caseService.clearAllCases();
         return Response.noContent().build();
     }
 
     @DELETE
     @Path("/{id}")
-    @Operation(summary = "Delete judicial case")
+    @Operation(summary = "Delete judicial case (unlinks associated hearings: ON DELETE SET NULL)")
     public Response deleteCase(@PathParam("id") UUID id) {
         boolean deleted = caseService.deleteCase(id);
-        if (deleted) return Response.noContent().build();
+        if (deleted) {
+            if (hearingResource != null) {
+                hearingResource.unlinkHearingsForDeletedCase(id);
+            }
+            return Response.noContent().build();
+        }
         return Response.status(Response.Status.NOT_FOUND).build();
     }
 

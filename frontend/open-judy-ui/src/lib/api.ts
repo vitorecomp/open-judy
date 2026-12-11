@@ -1,5 +1,6 @@
 import {
   Case,
+  JudicialDocument,
   Hearing,
   TranscriptSegment,
   AtaDraft,
@@ -354,8 +355,31 @@ export function formatPromptVersionBadge(promptVersion?: string, pipelineVersion
 }
 
 async function enrichHearingPromptMetadata(rawHearing: any): Promise<Hearing> {
+  const rawCaseNum =
+    rawHearing?.caseNumber ??
+    rawHearing?.case_number ??
+    rawHearing?.processNumber ??
+    rawHearing?.process_number ??
+    null;
+  const cleanCaseNum =
+    typeof rawCaseNum === 'string' && rawCaseNum.trim().length > 0
+      ? rawCaseNum.trim()
+      : null;
+  const rawCaseId = rawHearing?.caseId ?? rawHearing?.case_id ?? null;
+  const cleanCaseId =
+    typeof rawCaseId === 'string' && rawCaseId.trim().length > 0
+      ? rawCaseId.trim()
+      : null;
+
+  const hasProcessLink = Boolean(cleanCaseId || cleanCaseNum);
+
   const h: Hearing = {
     ...rawHearing,
+    caseId: cleanCaseId,
+    caseNumber: cleanCaseNum,
+    processNumber: cleanCaseNum,
+    courtJurisdiction: hasProcessLink ? rawHearing?.courtJurisdiction || '' : '',
+    hearingType: hasProcessLink ? rawHearing?.hearingType || '' : ('' as any),
     promptVersion:
       rawHearing?.promptVersion ||
       rawHearing?.prompt_version ||
@@ -413,14 +437,17 @@ export const api = {
     return this.listHearings();
   },
 
-  async getHearingsByCase(caseIdOrNumber: string): Promise<Hearing[]> {
+  async getHearingsByCase(caseIdOrNumber: string, optionalCaseNumber?: string | null): Promise<Hearing[]> {
     const all = await this.listHearings();
-    const target = (caseIdOrNumber || '').trim().toLowerCase();
-    return all.filter(
-      (h) =>
-        (h.caseId && h.caseId.toLowerCase() === target) ||
-        (h.caseNumber && h.caseNumber.toLowerCase() === target)
-    );
+    const targetId = (caseIdOrNumber || '').trim().toLowerCase();
+    const targetNum = (optionalCaseNumber || '').trim().toLowerCase();
+    return all.filter((h) => {
+      const hCaseId = (h.caseId || '').trim().toLowerCase();
+      const hCaseNum = (h.caseNumber || h.processNumber || '').trim().toLowerCase();
+      if (targetId && (hCaseId === targetId || hCaseNum === targetId)) return true;
+      if (targetNum && (hCaseNum === targetNum || hCaseId === targetNum)) return true;
+      return false;
+    });
   },
 
   async getHearing(id: string): Promise<Hearing> {
@@ -434,15 +461,66 @@ export const api = {
 
   async createHearing(data: Partial<Hearing>): Promise<Hearing> {
     const newId = data.id || generateUuid();
+    const cleanCaseNum =
+      data.caseNumber && data.caseNumber.trim().length > 0
+        ? data.caseNumber.trim()
+        : data.processNumber && data.processNumber.trim().length > 0
+        ? data.processNumber.trim()
+        : null;
+    const cleanCaseId =
+      data.caseId && data.caseId.trim().length > 0 ? data.caseId.trim() : null;
+    const payload = {
+      ...data,
+      id: newId,
+      caseId: cleanCaseId,
+      caseNumber: cleanCaseNum,
+      processNumber: cleanCaseNum,
+    };
     const res = await authFetch('/api/v1/hearings', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...data, id: newId })
+      body: JSON.stringify(payload),
     });
     if (res.ok) {
-      return await res.json();
+      const created = await res.json();
+      return await enrichHearingPromptMetadata(created);
     }
     throw new Error('Falha ao criar audiência no servidor');
+  },
+
+  async updateHearing(id: string, data: Partial<Hearing>): Promise<Hearing> {
+    const cleanCaseNum =
+      data.caseNumber !== undefined
+        ? data.caseNumber && data.caseNumber.trim().length > 0
+          ? data.caseNumber.trim()
+          : null
+        : data.processNumber !== undefined
+        ? data.processNumber && data.processNumber.trim().length > 0
+          ? data.processNumber.trim()
+          : null
+        : undefined;
+    const cleanCaseId =
+      data.caseId !== undefined
+        ? data.caseId && data.caseId.trim().length > 0
+          ? data.caseId.trim()
+          : null
+        : undefined;
+    const payload: Record<string, any> = { ...data };
+    if (cleanCaseId !== undefined) payload.caseId = cleanCaseId;
+    if (cleanCaseNum !== undefined) {
+      payload.caseNumber = cleanCaseNum;
+      payload.processNumber = cleanCaseNum;
+    }
+    const res = await authFetch(`/api/v1/hearings/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (res.ok) {
+      const updated = await res.json();
+      return await enrichHearingPromptMetadata(updated);
+    }
+    throw new Error('Falha ao atualizar audiência');
   },
 
   async deleteHearing(id: string): Promise<boolean> {
@@ -450,8 +528,15 @@ export const api = {
     return res.ok;
   },
 
-  async enqueueTranscription(hearingId: string, caseNumber: string, audioUri: string): Promise<any> {
-    const params = new URLSearchParams({ caseNumber, audioUri });
+  async enqueueTranscription(
+    hearingId: string,
+    caseNumber: string | null | undefined,
+    audioUri: string
+  ): Promise<any> {
+    const params = new URLSearchParams({ audioUri });
+    if (caseNumber && caseNumber.trim().length > 0) {
+      params.set('caseNumber', caseNumber.trim());
+    }
     const res = await authFetch(`/api/v1/transcriptions/enqueue/${hearingId}?${params.toString()}`, {
       method: 'POST',
     });
@@ -461,18 +546,20 @@ export const api = {
 
   async reprocessHearing(
     hearingId: string,
-    caseNumber: string,
+    caseNumber: string | null | undefined,
     mediaFilename: string,
     mediaType: string = 'VIDEO'
   ): Promise<any> {
     const audioUri = `/media/hearings/${mediaFilename}`;
+    const safeCaseNumber =
+      caseNumber && caseNumber.trim().length > 0 ? caseNumber.trim() : null;
     try {
       const res = await authFetch('/api/v1/transcriptions/process', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           hearingId,
-          caseNumber,
+          caseNumber: safeCaseNumber,
           mediaFilename,
           filename: mediaFilename,
           audioUri,
@@ -484,12 +571,14 @@ export const api = {
     } catch (_) {}
 
     const params = new URLSearchParams({
-      caseNumber,
       mediaType,
       filename: mediaFilename,
       audioUri,
       forceReprocess: 'true',
     });
+    if (safeCaseNumber) {
+      params.set('caseNumber', safeCaseNumber);
+    }
     const fallbackRes = await authFetch(
       `/api/v1/transcriptions/enqueue/${hearingId}?${params.toString()}`,
       { method: 'POST' }
@@ -1156,6 +1245,125 @@ export const api = {
   },
 
   // =========================================================================
+  // Documentos Microservice (document-service :8092 — PDF Upload, Search & Detail)
+  // =========================================================================
+  normalizeDocument(raw: any): JudicialDocument {
+    return {
+      id: raw?.id || '',
+      title: raw?.title || raw?.filename || 'Documento PDF',
+      filename: raw?.filename || raw?.file_name || 'documento.pdf',
+      documentType: raw?.documentType || raw?.document_type || 'DOCUMENTO PDF',
+      description: raw?.description ?? null,
+      contentText: raw?.contentText ?? raw?.content_text ?? null,
+      searchSnippet: raw?.searchSnippet ?? raw?.search_snippet ?? null,
+      matchCount:
+        typeof raw?.matchCount === 'number'
+          ? raw.matchCount
+          : typeof raw?.match_count === 'number'
+          ? raw.match_count
+          : 0,
+      pageCount: Number(raw?.pageCount ?? raw?.page_count ?? 1) || 1,
+      fileSize: Number(raw?.fileSize ?? raw?.file_size ?? 0) || 0,
+      mimeType: raw?.mimeType || raw?.mime_type || 'application/pdf',
+      storagePath: raw?.storagePath ?? raw?.storage_path ?? null,
+      sha256Hash: raw?.sha256Hash ?? raw?.sha256_hash ?? null,
+      caseId: raw?.caseId ?? raw?.case_id ?? null,
+      caseNumber: raw?.caseNumber ?? raw?.case_number ?? null,
+      uploadedBy: raw?.uploadedBy ?? raw?.uploaded_by ?? 'Gabinete Judicial',
+      status: raw?.status || 'INDEXADO',
+      createdAt: raw?.createdAt || raw?.created_at || new Date().toISOString(),
+      updatedAt: raw?.updatedAt || raw?.updated_at || new Date().toISOString(),
+    };
+  },
+
+  async getDocuments(params?: {
+    q?: string;
+    caseId?: string;
+    documentType?: string;
+  }): Promise<JudicialDocument[]> {
+    try {
+      const sp = new URLSearchParams();
+      if (params?.q && params.q.trim()) sp.set('q', params.q.trim());
+      if (params?.caseId && params.caseId.trim()) sp.set('caseId', params.caseId.trim());
+      if (params?.documentType && params.documentType !== 'ALL') {
+        sp.set('documentType', params.documentType);
+      }
+      const qs = sp.toString();
+      const url = `/api/v1/documents${qs ? `?${qs}` : ''}`;
+      const res = await authFetch(url, { cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        const arr = Array.isArray(data)
+          ? data
+          : Array.isArray(data?.documents)
+          ? data.documents
+          : Array.isArray(data?.items)
+          ? data.items
+          : [];
+        return arr.map((item: any) => this.normalizeDocument(item));
+      }
+    } catch (_) {}
+    return [];
+  },
+
+  async getDocument(id: string): Promise<JudicialDocument> {
+    const res = await authFetch(`/api/v1/documents/${id}`, { cache: 'no-store' });
+    if (res.ok) {
+      const raw = await res.json();
+      return this.normalizeDocument(raw);
+    }
+    throw new Error(`Documento ${id} não encontrado`);
+  },
+
+  async uploadDocument(formData: FormData): Promise<JudicialDocument> {
+    const res = await authFetch('/api/v1/documents', {
+      method: 'POST',
+      body: formData,
+    });
+    if (res.ok) {
+      const raw = await res.json();
+      return this.normalizeDocument(raw);
+    }
+    let errMsg = 'Falha ao enviar documento PDF';
+    try {
+      const errJson = await res.json();
+      if (errJson?.error || errJson?.message) errMsg = errJson.error || errJson.message;
+    } catch (_) {}
+    throw new Error(errMsg);
+  },
+
+  async updateDocument(
+    id: string,
+    data: Partial<JudicialDocument>
+  ): Promise<JudicialDocument> {
+    const res = await authFetch(`/api/v1/documents/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+    if (res.ok) {
+      const raw = await res.json();
+      return this.normalizeDocument(raw);
+    }
+    throw new Error('Falha ao atualizar metadados do documento');
+  },
+
+  async deleteDocument(id: string): Promise<boolean> {
+    const res = await authFetch(`/api/v1/documents/${id}`, {
+      method: 'DELETE',
+    });
+    return res.ok;
+  },
+
+  getDocumentFileUrl(id: string): string {
+    return `/api/v1/documents/${id}/file`;
+  },
+
+  getDocumentDownloadUrl(id: string): string {
+    return `/api/v1/documents/${id}/download`;
+  },
+
+  // =========================================================================
   // Unified Elasticsearch Full-Text Search (Indexer Service)
   // =========================================================================
   async searchUnified(query: string, entityType: string = 'ALL', limit: number = 20): Promise<any> {
@@ -1262,7 +1470,9 @@ export const api = {
         h.status === 'TRANSCRIPTION_COMPLETED' ||
         h.status === 'ANALYSIS_COMPLETED' ||
         h.status === 'READY';
-      const title = `${h.mediaFilename || h.audioFilename || h.caseNumber} (${h.caseNumber})`;
+      const title = h.caseNumber
+        ? `${h.mediaFilename || h.audioFilename || h.caseNumber} (${h.caseNumber})`
+        : h.mediaFilename || h.audioFilename || 'Audiência sem processo vinculado';
       fallbackTasks.push({
         id: `task-trans-${h.id}`,
         taskType: 'TRANSCRIPTION',
@@ -1551,12 +1761,14 @@ export const api = {
         category: 'TASK',
         entityType: 'HEARING',
         entityId: h.id,
-        entityName: `${h.mediaFilename || h.caseNumber} (${h.caseNumber})`,
+        entityName: h.caseNumber
+          ? `${h.mediaFilename || h.caseNumber} (${h.caseNumber})`
+          : h.mediaFilename || h.audioFilename || 'Audiência sem processo vinculado',
         status: 'SUCCESS',
         rabbitmqQueue: 'judy.transcription.completed',
         detailsJson: {
           hearingId: h.id,
-          caseNumber: h.caseNumber,
+          caseNumber: h.caseNumber || null,
           promptVersion: h.promptVersion,
           pipelineVersion: h.pipelineVersion,
         },
@@ -1571,12 +1783,14 @@ export const api = {
         category: 'HEARING',
         entityType: 'HEARING',
         entityId: h.id,
-        entityName: `${h.mediaFilename || h.caseNumber} (${h.caseNumber})`,
+        entityName: h.caseNumber
+          ? `${h.mediaFilename || h.caseNumber} (${h.caseNumber})`
+          : h.mediaFilename || h.audioFilename || 'Audiência sem processo vinculado',
         status: 'SUCCESS',
         rabbitmqQueue: 'judy.analysis.jobs',
         detailsJson: {
           hearingId: h.id,
-          caseNumber: h.caseNumber,
+          caseNumber: h.caseNumber || null,
           queue: 'judy.analysis.jobs',
         },
       },

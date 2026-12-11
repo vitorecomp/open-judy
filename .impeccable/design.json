@@ -1,0 +1,232 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-10-30T16:23:30-03:00",
+  "title": "Design System: Open Judy — Poder Judiciário",
+  "extensions": {
+    "colorMeta": {
+      "primary": {
+        "role": "primary",
+        "displayName": "Azul Soberania CNJ",
+        "canonical": "#2563eb",
+        "tonalRamp": ["#172554", "#1e3a8a", "#1e40af", "#1d4ed8", "#2563eb", "#3b82f6", "#60a5fa", "#dbeafe"]
+      },
+      "primary-deep": {
+        "role": "primary",
+        "displayName": "Azul Regimental Profundo",
+        "canonical": "#1d4ed8",
+        "tonalRamp": ["#0b132b", "#172554", "#1e3a8a", "#1e40af", "#1d4ed8", "#2563eb", "#60a5fa", "#eff6ff"]
+      },
+      "primary-soft": {
+        "role": "primary",
+        "displayName": "Azul Celeste de Referência",
+        "canonical": "#60a5fa",
+        "tonalRamp": ["#1e3a8a", "#1d4ed8", "#2563eb", "#3b82f6", "#60a5fa", "#93c5fd", "#bfdbfe", "#eff6ff"]
+      },
+      "regimental-gold": {
+        "role": "secondary",
+        "displayName": "Ouro Regimental",
+        "canonical": "#d97706",
+        "tonalRamp": ["#451a03", "#78350f", "#92400e", "#b45309", "#d97706", "#f59e0b", "#fcd34d", "#fffbeb"]
+      },
+      "homologation-emerald": {
+        "role": "secondary",
+        "displayName": "Esmeralda de Homologação",
+        "canonical": "#10b981",
+        "tonalRamp": ["#022c22", "#064e3b", "#065f46", "#047857", "#10b981", "#34d399", "#6ee7b7", "#ecfdf5"]
+      },
+      "contradiction-crimson": {
+        "role": "tertiary",
+        "displayName": "Carmim de Contraditório",
+        "canonical": "#e63946",
+        "tonalRamp": ["#4c0519", "#881337", "#9f1239", "#be123c", "#e63946", "#f43f5e", "#fda4af", "#fef2f2"]
+      },
+      "regimental-violet": {
+        "role": "tertiary",
+        "displayName": "Violeta Regimental",
+        "canonical": "#7c3aed",
+        "tonalRamp": ["#2e1065", "#4c1d95", "#5b21b6", "#6d28d9", "#7c3aed", "#8b5cf6", "#a78bfa", "#f5f3ff"]
+      },
+      "plenary-slate-bg": {
+        "role": "neutral",
+        "displayName": "Ardósia Noturna de Plenário",
+        "canonical": "#0b0f17",
+        "tonalRamp": ["#0b0f17", "#0f1522", "#111827", "#161f2e", "#1e293b", "#334155", "#64748b", "#f8fafc"]
+      },
+      "cabinet-graphite-card": {
+        "role": "neutral",
+        "displayName": "Grafite de Gabinete",
+        "canonical": "#111827",
+        "tonalRamp": ["#0b0f17", "#111827", "#161f2e", "#1a2333", "#1e293b", "#475569", "#94a3b8", "#ffffff"]
+      },
+      "hairline-border": {
+        "role": "neutral",
+        "displayName": "Fio Estrutural de 1px",
+        "canonical": "#1e293b",
+        "tonalRamp": ["#0f1522", "#161f2e", "#1e293b", "#283548", "#334155", "#64748b", "#cbd5e1", "#e2e8f0"]
+      },
+      "forensic-ink-light": {
+        "role": "neutral",
+        "displayName": "Tinta Forense Clara",
+        "canonical": "#f8fafc",
+        "tonalRamp": ["#0f172a", "#1e293b", "#334155", "#475569", "#94a3b8", "#cbd5e1", "#e2e8f0", "#f8fafc"]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display Serif (Source Serif 4)",
+        "purpose": "Títulos principais de páginas institucionais e cabeçalhos solenes do Tribunal."
+      },
+      "headline": {
+        "displayName": "Headline Serif (Source Serif 4)",
+        "purpose": "Títulos de dossiês de audiência, capas de autos e títulos clicáveis na busca estilo Google."
+      },
+      "title": {
+        "displayName": "Section & Modal Title (Plus Jakarta Sans)",
+        "purpose": "Títulos de cartões, modais operacionais e nomes de documentos PDF."
+      },
+      "body": {
+        "displayName": "Operational Body (Plus Jakarta Sans)",
+        "purpose": "Transcrições sincronizadas, resumos probatórios, tabelas e formulários."
+      },
+      "label": {
+        "displayName": "Forensic Tabular Mono (JetBrains Mono)",
+        "purpose": "Numeração única CNJ, carimbos de tempo sub-segundo, versões de prompt e hashes SHA-256."
+      }
+    },
+    "shadows": [
+      {
+        "name": "structural-rest",
+        "value": "0 1px 2px 0 rgba(0, 0, 0, 0.05)",
+        "purpose": "Assentamento sutil de cartões institucionais e tabelas de pauta em repouso."
+      },
+      {
+        "name": "sticky-bar",
+        "value": "0 10px 15px -3px rgba(0, 0, 0, 0.25)",
+        "purpose": "Elevação funcional para a barra superior unificada e barra de paginação inferior."
+      },
+      {
+        "name": "modal-custody",
+        "value": "0 25px 50px -12px rgba(0, 0, 0, 0.65)",
+        "purpose": "Isolamento de diálogos modais de inclusão de audiência e upload de PDF."
+      }
+    ],
+    "motion": [
+      {
+        "name": "color-shift",
+        "value": "color 150ms cubic-bezier(0.4, 0, 0.2, 1), background-color 150ms cubic-bezier(0.4, 0, 0.2, 1), border-color 150ms cubic-bezier(0.4, 0, 0.2, 1)",
+        "purpose": "Transição padrão para botões, linhas de tabela, abas e campos de formulário."
+      },
+      {
+        "name": "progress-width",
+        "value": "width 300ms cubic-bezier(0.4, 0, 0.2, 1)",
+        "purpose": "Atualização suave de barras de progresso de upload e degravação de blocos."
+      }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" },
+      { "name": "xl", "value": "1280px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Institutional Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Botão de comando primário para autuação de processos, inclusão de audiências e upload de documentos PDF.",
+      "html": "<button class=\"ds-btn-primary\"><svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 5v14M5 12h14\"/></svg><span>Adicionar Documento (PDF)</span></button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; gap: 8px; min-height: 38px; padding: 8px 16px; border-radius: 8px; border: 1px solid transparent; background-color: var(--accent-color, #2563eb); color: #ffffff; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 12px; font-weight: 600; cursor: pointer; box-shadow: 0 1px 2px rgba(0,0,0,0.15); transition: background-color 150ms ease; } .ds-btn-primary:hover { background-color: var(--accent-color-dark, #1d4ed8); } .ds-btn-primary:focus-visible { outline: 2px solid var(--accent-color, #2563eb); outline-offset: 2px; }"
+    },
+    {
+      "name": "Secondary Surface Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Botão secundário sobre superfície rebaixada com fio de 1px para ações auxiliares e abertura de PDFs.",
+      "html": "<button class=\"ds-btn-secondary\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6\"/><polyline points=\"15 3 21 3 21 9\"/><line x1=\"10\" y1=\"14\" x2=\"21\" y2=\"3\"/></svg><span>Abrir PDF em Nova Aba</span></button>",
+      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--color-border, #1e293b); background-color: var(--color-input, #161f2e); color: #e2e8f0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 12px; font-weight: 600; cursor: pointer; transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease; } .ds-btn-secondary:hover { background-color: var(--color-pill, #1e293b); color: #ffffff; } .ds-btn-secondary:focus-visible { outline: 2px solid var(--accent-color, #2563eb); outline-offset: 2px; }"
+    },
+    {
+      "name": "Process Link Dropdown (1 Processo -> N Audiências/Documentos)",
+      "kind": "input",
+      "refersTo": "input-judicial",
+      "description": "Dropdown obrigatório de seleção de processos cadastrados com opção padrão 'Sem processo vinculado (Opcional)'.",
+      "html": "<div class=\"ds-field-group\"><label class=\"ds-field-label\">Processo Vinculado (Opcional — 1 Processo → N Documentos)</label><select class=\"ds-select-judicial\"><option value=\"\">Sem processo vinculado (Opcional)</option><option value=\"1\">0014238-89.2026.8.26.0100 — Ação Civil Pública</option></select></div>",
+      "css": ".ds-field-group { display: flex; flex-direction: column; gap: 4px; max-width: 420px; } .ds-field-label { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 12px; font-weight: 600; color: #cbd5e1; } .ds-select-judicial { width: 100%; min-height: 36px; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--color-border, #1e293b); background-color: var(--color-bg, #0b0f17); color: #f8fafc; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 12px; transition: border-color 150ms ease; } .ds-select-judicial:focus-visible { outline: none; border-color: var(--accent-color, #2563eb); }"
+    },
+    {
+      "name": "Forensic Status & SHA-256 Custody Chips",
+      "kind": "chip",
+      "refersTo": "chip-status",
+      "description": "Pílulas de status de degravação, versionamento de prompt e integridade criptográfica SHA-256.",
+      "html": "<div class=\"ds-chip-row\"><span class=\"ds-chip-success\"><span class=\"ds-dot-emerald\"></span>concluído</span><span class=\"ds-chip-prompt\">Prompt: v3 (OPT_V1_DIARIZATION_SURGICAL)</span><span class=\"ds-chip-sha\">SHA-256: 8f9d2a7c4e1b...</span></div>",
+      "css": ".ds-chip-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .ds-chip-success { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 9999px; background: rgba(16, 48, 36, 0.85); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.35); font-family: 'Plus Jakarta Sans', sans-serif; font-size: 11px; font-weight: 700; } .ds-dot-emerald { width: 6px; height: 6px; border-radius: 9999px; background: #34d399; } .ds-chip-prompt { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 6px; background: rgba(30, 27, 75, 0.45); color: #a5b4fc; border: 1px solid rgba(55, 48, 163, 0.45); font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; } .ds-chip-sha { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 6px; background: var(--color-input, #161f2e); color: #6ee7b7; border: 1px solid var(--color-border, #1e293b); font-family: 'JetBrains Mono', monospace; font-size: 11px; font-variant-numeric: tabular-nums; }"
+    },
+    {
+      "name": "Sidebar Navigation & 2-Line Profile Switcher",
+      "kind": "nav",
+      "refersTo": "card-institutional",
+      "description": "Navegação lateral institucional com indicador ativo e seletor de perfil em grade 2x2.",
+      "html": "<div class=\"ds-sidebar-sample\"><a class=\"ds-nav-item ds-nav-active\" href=\"#documents\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z\"/><polyline points=\"14 2 14 8 20 8\"/></svg><span>Documentos</span></a><div class=\"ds-profile-grid\"><button class=\"ds-role-btn ds-role-active\">Juíza</button><button class=\"ds-role-btn\">Assessor</button><button class=\"ds-role-btn\">Admin</button><button class=\"ds-role-btn\">Advogado</button></div></div>",
+      "css": ".ds-sidebar-sample { width: 240px; padding: 12px; border-radius: 8px; background: var(--color-sidebar, #0f1522); border: 1px solid var(--color-border, #1e293b); display: flex; flex-direction: column; gap: 12px; } .ds-nav-item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 8px; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 12px; font-weight: 600; text-decoration: none; color: #f8fafc; background: rgba(37, 99, 235, 0.15); border-left: 3px solid var(--accent-color, #2563eb); } .ds-profile-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; padding-top: 8px; border-top: 1px solid var(--color-border, #1e293b); } .ds-role-btn { padding: 6px 10px; border-radius: 6px; border: 1px solid var(--color-border, #1e293b); background: var(--color-input, #161f2e); color: #94a3b8; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 12px; font-weight: 600; cursor: pointer; transition: background-color 150ms ease, color 150ms ease; } .ds-role-btn:hover { color: #ffffff; } .ds-role-active { background: var(--accent-color, #2563eb); border-color: var(--accent-color, #2563eb); color: #ffffff; }"
+    },
+    {
+      "name": "Google-Style Judicial PDF Search Result Card",
+      "kind": "card",
+      "refersTo": "card-institutional",
+      "description": "Cartão de resultado de pesquisa full-text em PDFs com trilha de arquivo, título editorial e snippet grifado.",
+      "html": "<div class=\"ds-google-card\"><div class=\"ds-google-meta\"><span class=\"ds-pdf-tag\">PDF</span><span class=\"ds-pdf-uri\">openjudy://acervo/documentos/laudo_pericial_contabil.pdf</span><span>• 14 pág(s) • 412.5 KB</span></div><a href=\"#doc\" class=\"ds-google-title\">Laudo Pericial Contábil — Apuração de Haveres Societários</a><p class=\"ds-google-snippet\"><span class=\"ds-snippet-date\">30/10/2026 —</span> Conforme demonstrado no balanço patrimonial, verifica-se <mark class=\"ds-mark\">divergência contábil</mark> nos lançamentos do terceiro trimestre, em conformidade com a <mark class=\"ds-mark\">Resolução CNJ</mark> aplicável.</p><div class=\"ds-google-footer\"><span>Sem processo vinculado (Opcional)</span><span class=\"ds-sha-inline\">SHA-256: 9c4e1b8f0a2d...</span></div></div>",
+      "css": ".ds-google-card { padding: 20px; border-radius: 8px; background: var(--color-card, #111827); border: 1px solid var(--color-border, #1e293b); display: flex; flex-direction: column; gap: 8px; transition: border-color 150ms ease; } .ds-google-card:hover { border-color: var(--accent-color, #2563eb); } .ds-google-meta { display: flex; align-items: center; gap: 6px; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #94a3b8; } .ds-pdf-tag { padding: 1px 6px; border-radius: 4px; background: rgba(37, 99, 235, 0.15); color: var(--accent-color-light, #60a5fa); border: 1px solid rgba(37, 99, 235, 0.35); font-weight: 700; } .ds-pdf-uri { color: #34d399; } .ds-google-title { font-family: 'Source Serif 4', Georgia, serif; font-size: 17px; font-weight: 700; color: #38bdf8; text-decoration: none; } .ds-google-title:hover { text-decoration: underline; } .ds-google-snippet { margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 12px; line-height: 1.6; color: #cbd5e1; } .ds-snippet-date { font-family: 'JetBrains Mono', monospace; color: #94a3b8; margin-right: 4px; } .ds-mark { background: rgba(251, 191, 36, 0.25); color: #fde68a; font-weight: 600; padding: 0 4px; border-radius: 3px; } .ds-google-footer { padding-top: 8px; border-top: 1px solid rgba(30, 41, 59, 0.6); display: flex; justify-content: space-between; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #94a3b8; } .ds-sha-inline { color: #34d399; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "A Câmara de Instrução Digital (Soberania Jurisdicional)",
+    "overview": "O sistema visual do Open Judy projeta a sobriedade, a autoridade pública e o rigor analítico de um gabinete de magistrado e de uma sala de sessões do Poder Judiciário brasileiro. Ele combina a tradição editorial dos autos e termos de audiência — expressa pela tipografia serifada institucional nos títulos de dossiês e capas processuais — com a precisão cirúrgica de um laboratório probatório acústico e documental, onde cada carimbo de tempo em milissegundos, versão de diretriz de IA e hash criptográfico SHA-256 é imediatamente legível e auditável.\n\nA densidade informacional é intencionalmente alta, porém silenciosa e estruturada. Em vez de cartões flutuantes com amplos espaços vazios de marketing ou efeitos decorativos de startups de consumo, a interface organiza tabelas de pauta, visualizadores de PDF lado a lado com texto indexado e players de vídeo sincronizados com transcrições por meio de divisórias estruturais de 1px (hairlines) e camadas tonais contidas. O sistema opera de forma nativa tanto no modo escuro de gabinete quanto no modo claro de papel de autos, mantendo contraste estrito WCAG AA em ambos.",
+    "keyCharacteristics": [
+      "Dualidade Editorial-Forense: Títulos institucionais em serifada clássica (Source Serif 4) combinados com corpo funcional (Plus Jakarta Sans) e telemetria tabular estrita (JetBrains Mono com tabular-nums).",
+      "Arquitetura em Camadas com Fios de 1px (Hairline-Layered): Hierarquia construída por degraus sutis de luminância entre fundo de plenário, cartões de gabinete e campos rebaixados, delimitados por bordas nítidas de 1px.",
+      "Soberania Cromática Adaptativa: Azul Soberania CNJ como cor primária padrão, com suporte dinâmico em tempo real a cinco presets institucionais e temas Escuro (dark) e Claro (light) sincronizados via variáveis CSS e cookies SSR.",
+      "Integridade Visual da Prova: Destaque semântico imediato para estados de degravação, alertas de contradição em depoimentos, custódia SHA-256 e trechos grifados (<mark>) em buscas full-text estilo Google."
+    ],
+    "rules": [
+      {
+        "name": "The Dynamic Accent Sovereignty Rule",
+        "body": "Todo componente que utiliza a cor de destaque primária deve referenciar os tokens dinâmicos (bg-crimson, text-crimson, border-crimson mapeados para var(--accent-color)) em vez de classes estáticas fixas, permitindo que a escolha de tema e cor na Configuração Administrativa (/config) ou Preferências (/settings) reflita instantaneamente em toda a interface.",
+        "section": "colors"
+      },
+      {
+        "name": "The Semantic Restraint Rule",
+        "body": "Cores semânticas (Esmeralda, Ouro Regimental e Carmim) comunicam exclusivamente estado probatório, integridade criptográfica ou status de fila; nunca devem ser usadas como decoração estética em cabeçalhos neutros.",
+        "section": "colors"
+      },
+      {
+        "name": "The 11px Legibility Floor Rule",
+        "body": "Nenhum texto, selo, carimbo de tempo ou metadado na interface pode ter tamanho inferior a 11px (0.6875rem / text-[11px]). Tamanhos sub-11px (9px, 10px) são proibidos.",
+        "section": "typography"
+      },
+      {
+        "name": "The Tabular Forensics Rule",
+        "body": "Todo número de processo CNJ, contador de blocos (12/15), duração de mídia, estimativa de tempo (ETA) e hash SHA-256 deve obrigatoriamente utilizar font-mono com tabular-nums para evitar deslocamento horizontal durante atualizações em tempo real.",
+        "section": "typography"
+      },
+      {
+        "name": "The Hairline Authority Rule",
+        "body": "Toda separação entre regiões de informação — cabeçalho e corpo de cartão, linhas de tabela (divide-y), colunas de metadados — é feita por uma linha contínua de 1px (border-dark-border), nunca por sombras internas pesadas ou espaçamentos vagos.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do utilizar páginas em largura total (w-full max-w-none) para todas as superfícies do sistema, incluindo /config, /settings, /documents, /hearings e /cases.",
+      "Do exibir exclusivamente um <select> (dropdown) de processos cadastrados para o campo Processo Vinculado (Opcional) na adição e edição de audiências e documentos PDF.",
+      "Do ocultar os valores de Ato / Audiência (hearingType) e Órgão Julgador (courtJurisdiction) na tabela e nos cards de audiências quando a audiência não estiver vinculada a um processo (—).",
+      "Do exibir na coluna Magistrado(a) Presidente apenas nomes reais de magistrados efetivamente extraídos da gravação do vídeo, exibindo — quando não houver identificação nominal.",
+      "Do usar transições CSS explícitas por propriedade (transition-colors, transition-opacity, transition-[width]) e respeitar prefers-reduced-motion: reduce."
+    ],
+    "donts": [
+      "Don't inventar ou exibir números de processo CNJ fictícios (0000000-..., 100000X-...) ou fazer fallback de Magistrado(a) Presidente para o primeiro participante da lista (parts[0]).",
+      "Don't duplicar barras superiores ou adicionar cabeçalhos de seção redundantes (como 'Módulos Jurisdicionais' ou 'Lotação:') na barra lateral.",
+      "Don't utilizar tamanhos de fonte inferiores a 11px (text-[9px], text-[10px]) ou a classe genérica transition-all em nenhum componente.",
+      "Don't fixar cores de destaque em hexadecimal estático nos componentes quando o elemento deve responder ao tema e à cor institucional configurados em /config e /settings."
+    ]
+  }
+}

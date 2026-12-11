@@ -252,7 +252,9 @@ CREATE INDEX IF NOT EXISTS idx_case_documents_case_id ON tb_case_documents(case_
 
 CREATE TABLE IF NOT EXISTS tb_hearings (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    case_id UUID NOT NULL REFERENCES tb_cases(id) ON DELETE CASCADE,
+    case_id UUID REFERENCES tb_cases(id) ON DELETE SET NULL,
+    case_number VARCHAR(64),
+    process_number VARCHAR(64),
     hearing_type VARCHAR(64) NOT NULL DEFAULT 'INSTRUCAO_E_JULGAMENTO',
     scheduled_date_time TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
     status VARCHAR(64) NOT NULL DEFAULT 'PENDING',
@@ -275,7 +277,7 @@ CREATE INDEX IF NOT EXISTS idx_hearings_scheduled_date ON tb_hearings(scheduled_
 
 CREATE TABLE IF NOT EXISTS tb_participants (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    case_id UUID REFERENCES tb_cases(id) ON DELETE CASCADE,
+    case_id UUID REFERENCES tb_cases(id) ON DELETE SET NULL,
     hearing_id UUID REFERENCES tb_hearings(id) ON DELETE CASCADE,
     name VARCHAR(255) NOT NULL,
     role VARCHAR(64) NOT NULL,
@@ -343,7 +345,7 @@ CREATE INDEX IF NOT EXISTS idx_transcript_segments_index ON tb_transcript_segmen
 CREATE TABLE IF NOT EXISTS tb_ata_drafts (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     hearing_id UUID NOT NULL REFERENCES tb_hearings(id) ON DELETE CASCADE,
-    case_number VARCHAR(64) NOT NULL,
+    case_number VARCHAR(64),
     title VARCHAR(255) NOT NULL,
     markdown_content TEXT NOT NULL,
     key_points_json JSONB DEFAULT '[]'::jsonb,
@@ -503,4 +505,33 @@ CREATE INDEX IF NOT EXISTS idx_audit_logs_category ON tb_audit_logs(category);
 CREATE INDEX IF NOT EXISTS idx_audit_logs_action ON tb_audit_logs(action);
 
 CREATE INDEX IF NOT EXISTS idx_notifications_hearing_id ON tb_notifications(hearing_id);
+
+-- =========================================================================
+-- 7. Document Service Schema (tb_documents)
+-- =========================================================================
+
+CREATE TABLE IF NOT EXISTS tb_documents (
+    id UUID PRIMARY KEY,
+    title VARCHAR(500) NOT NULL,
+    filename VARCHAR(500) NOT NULL,
+    document_type VARCHAR(100) DEFAULT 'DOCUMENTO PDF',
+    description TEXT,
+    content_text TEXT,
+    page_count INTEGER DEFAULT 1,
+    file_size BIGINT DEFAULT 0,
+    mime_type VARCHAR(100) DEFAULT 'application/pdf',
+    storage_path VARCHAR(1000),
+    sha256_hash VARCHAR(128),
+    case_id UUID NULL,
+    case_number VARCHAR(100) NULL,
+    uploaded_by VARCHAR(255),
+    status VARCHAR(50) DEFAULT 'INDEXADO',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_documents_case_id ON tb_documents(case_id);
+CREATE INDEX IF NOT EXISTS idx_documents_document_type ON tb_documents(document_type);
+CREATE INDEX IF NOT EXISTS idx_documents_created_at ON tb_documents(created_at DESC);
+
 

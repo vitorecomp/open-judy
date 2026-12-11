@@ -72,12 +72,12 @@ const SEARCH_FILTER_OPTIONS: SearchFilterOption[] = [
   },
   {
     id: 'CASE_DOCUMENT',
-    label: 'Peças, Laudos e Decisões',
-    shortLabel: 'Peças & Autos',
+    label: 'Documentos PDF & Peças',
+    shortLabel: 'Documentos PDF',
     entityType: 'CASE_DOCUMENT',
-    placeholder: 'Pesquisar em petições, termos, laudos periciais e decisões...',
+    placeholder: 'Pesquisar em documentos PDF, petições, termos, laudos periciais e decisões...',
     icon: FileText,
-    targetPath: '/cases',
+    targetPath: '/documents',
   },
   {
     id: 'HEARING_TRANSCRIPT',

@@ -1,5 +1,7 @@
 package org.openjudy.common.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import org.openjudy.common.enums.AudioProcessingStatus;
 import org.openjudy.common.enums.HearingType;
 import org.openjudy.common.enums.MediaType;
@@ -11,6 +13,7 @@ import java.util.UUID;
 /**
  * Complete DTO representing a hearing session dossier.
  */
+@JsonIgnoreProperties(ignoreUnknown = true)
 public record HearingDTO(
     UUID id,
     UUID caseId,
@@ -134,5 +137,10 @@ public record HearingDTO(
             createdAt,
             updatedAt
         );
+    }
+
+    @JsonProperty("processNumber")
+    public String processNumber() {
+        return caseNumber;
     }
 }

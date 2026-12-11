@@ -94,11 +94,16 @@ public class TranscriptionResource {
     @Operation(summary = "Enfileirar job de transcrição no RabbitMQ para processamento pelo Pipeline Python")
     public Response enqueueHearingTranscription(
             @PathParam("hearingId") UUID hearingId,
-            @QueryParam("caseNumber") @DefaultValue("0014238-19.2024.8.26.0100") String caseNumber,
+            @QueryParam("caseNumber") String caseNumber,
             @QueryParam("mediaType") @DefaultValue("VIDEO") String mediaTypeStr,
             @QueryParam("filename") @DefaultValue("audiencia.mp4") String filename,
             @QueryParam("audioUri") String audioUri,
             @QueryParam("forceReprocess") @DefaultValue("false") boolean forceReprocess) {
+        if (caseNumber != null && (caseNumber.isBlank() || "null".equalsIgnoreCase(caseNumber.trim())
+                || caseNumber.trim().startsWith("0000000-00.")
+                || caseNumber.trim().matches("^100000\\d-88\\.2026\\.8\\.26\\.0100$"))) {
+            caseNumber = null;
+        }
         
         org.openjudy.common.enums.MediaType mediaType;
         try {
@@ -138,7 +143,12 @@ public class TranscriptionResource {
                     .build();
         }
         UUID hearingId = UUID.fromString(body.get("hearingId").toString());
-        String caseNumber = body.get("caseNumber") != null ? body.get("caseNumber").toString() : "0014238-19.2024.8.26.0100";
+        String caseNumber = body.get("caseNumber") != null ? body.get("caseNumber").toString() : null;
+        if (caseNumber != null && (caseNumber.isBlank() || "null".equalsIgnoreCase(caseNumber.trim())
+                || caseNumber.trim().startsWith("0000000-00.")
+                || caseNumber.trim().matches("^100000\\d-88\\.2026\\.8\\.26\\.0100$"))) {
+            caseNumber = null;
+        }
         String filename = body.get("mediaFilename") != null
                 ? body.get("mediaFilename").toString()
                 : (body.get("filename") != null ? body.get("filename").toString() : "audiencia.mp4");
@@ -179,7 +189,7 @@ public class TranscriptionResource {
     public Response reprocessHearingById(
             @PathParam("hearingId") UUID hearingId,
             @QueryParam("forceReprocess") @DefaultValue("true") boolean forceReprocess,
-            @QueryParam("caseNumber") @DefaultValue("0014238-19.2024.8.26.0100") String caseNumber,
+            @QueryParam("caseNumber") String caseNumber,
             @QueryParam("filename") @DefaultValue("audiencia.mp4") String filename,
             @QueryParam("mediaType") @DefaultValue("VIDEO") String mediaTypeStr,
             java.util.Map<String, Object> body) {
@@ -199,7 +209,7 @@ public class TranscriptionResource {
     public Response reprocessSingleBlock(
             @PathParam("hearingId") UUID hearingId,
             @PathParam("blockId") String blockId,
-            @QueryParam("caseNumber") @DefaultValue("0014238-19.2024.8.26.0100") String caseNumber,
+            @QueryParam("caseNumber") String caseNumber,
             @QueryParam("filename") @DefaultValue("audiencia.mp4") String filename,
             @QueryParam("mediaType") @DefaultValue("VIDEO") String mediaTypeStr,
             java.util.Map<String, Object> body) {

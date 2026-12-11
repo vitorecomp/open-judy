@@ -150,7 +150,8 @@ class OpenJudyApiClient:
 
     def reprocess_hearing(self, hearing: Dict[str, Any], force_reprocess: bool = True) -> Tuple[str, int, Any]:
         hid = str(hearing["id"])
-        case_number = str(hearing.get("caseNumber") or "0000000-00.2026.8.26.0100")
+        raw_cn = hearing.get("caseNumber") or hearing.get("processNumber")
+        case_number = str(raw_cn).strip() if raw_cn and str(raw_cn).strip().lower() not in ("null", "none") else None
         fname = str(
             hearing.get("mediaFilename")
             or hearing.get("audioFilename")
@@ -194,12 +195,14 @@ class OpenJudyApiClient:
                 return url, status, body
 
         # 4. Fallback transcription-service endpoint: POST /api/v1/transcriptions/enqueue/{id}?...
-        q = urllib.parse.urlencode({
-            "caseNumber": case_number,
+        q_dict = {
             "mediaType": media_type,
             "filename": fname,
             "forceReprocess": force_str,
-        })
+        }
+        if case_number:
+            q_dict["caseNumber"] = case_number
+        q = urllib.parse.urlencode(q_dict)
         for base in self.transcription_candidates:
             url = f"{base}/api/v1/transcriptions/enqueue/{hid}?{q}"
             status, body = http_request(url, "POST", payload=None, timeout=12)
@@ -210,7 +213,8 @@ class OpenJudyApiClient:
 
     def reprocess_block(self, hearing: Dict[str, Any], block_id: str) -> Tuple[str, int, Any]:
         hid = str(hearing["id"])
-        case_number = str(hearing.get("caseNumber") or "0000000-00.2026.8.26.0100")
+        raw_cn = hearing.get("caseNumber") or hearing.get("processNumber")
+        case_number = str(raw_cn).strip() if raw_cn and str(raw_cn).strip().lower() not in ("null", "none") else None
         fname = str(
             hearing.get("mediaFilename")
             or hearing.get("audioFilename")

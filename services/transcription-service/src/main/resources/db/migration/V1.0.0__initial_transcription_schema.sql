@@ -48,7 +48,9 @@ CREATE INDEX IF NOT EXISTS idx_case_documents_case_id ON tb_case_documents(case_
 -- 3. Table: tb_hearings (Audiências Judiciais)
 CREATE TABLE IF NOT EXISTS tb_hearings (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    case_id UUID NOT NULL REFERENCES tb_cases(id) ON DELETE CASCADE,
+    case_id UUID REFERENCES tb_cases(id) ON DELETE SET NULL,
+    case_number VARCHAR(64),
+    process_number VARCHAR(64),
     hearing_type VARCHAR(64) NOT NULL DEFAULT 'INSTRUCAO_E_JULGAMENTO',
     scheduled_date_time TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
     status VARCHAR(64) NOT NULL DEFAULT 'PENDING',
@@ -72,7 +74,7 @@ CREATE INDEX IF NOT EXISTS idx_hearings_scheduled_date ON tb_hearings(scheduled_
 -- 4. Table: tb_participants (Participantes da Audiência / Processo)
 CREATE TABLE IF NOT EXISTS tb_participants (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    case_id UUID REFERENCES tb_cases(id) ON DELETE CASCADE,
+    case_id UUID REFERENCES tb_cases(id) ON DELETE SET NULL,
     hearing_id UUID REFERENCES tb_hearings(id) ON DELETE CASCADE,
     name VARCHAR(255) NOT NULL,
     role VARCHAR(64) NOT NULL,
@@ -125,7 +127,7 @@ CREATE INDEX IF NOT EXISTS idx_transcript_segments_index ON tb_transcript_segmen
 CREATE TABLE IF NOT EXISTS tb_ata_drafts (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     hearing_id UUID NOT NULL REFERENCES tb_hearings(id) ON DELETE CASCADE,
-    case_number VARCHAR(64) NOT NULL,
+    case_number VARCHAR(64),
     title VARCHAR(255) NOT NULL,
     markdown_content TEXT NOT NULL,
     key_points_json JSONB DEFAULT '[]'::jsonb,

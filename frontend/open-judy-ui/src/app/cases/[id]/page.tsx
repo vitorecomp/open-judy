@@ -72,7 +72,7 @@ export default function CaseDetailPage() {
         const docs = await api.getCaseDocuments(caseId);
         setDocuments(docs);
       }
-      const linkedHearings = await api.getHearingsByCase(c?.caseNumber || caseId);
+      const linkedHearings = await api.getHearingsByCase(caseId, c?.caseNumber);
       setCaseHearings(linkedHearings);
     } catch (e) {
       console.error(e);
@@ -186,7 +186,7 @@ export default function CaseDetailPage() {
 
             <div className="flex items-center gap-2 flex-wrap">
               <span className="text-xs text-dark-muted font-semibold font-serif">Capa dos Autos Digitais • Nº Único CNJ:</span>
-              <span className="text-sm font-bold text-white font-mono tabular-nums">{judicialCase?.caseNumber || '0014238-89.2024.8.26.0100'}</span>
+              <span className="text-sm font-bold text-white font-mono tabular-nums">{judicialCase?.caseNumber || 'Sem número CNJ'}</span>
               <button
                 onClick={handleCopyCaseNumber}
                 className="p-1.5 rounded hover:bg-dark-input text-dark-muted hover:text-white transition-colors min-h-[36px] min-w-[36px] touch-target-expand inline-flex items-center justify-center"
@@ -297,7 +297,7 @@ export default function CaseDetailPage() {
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-bold text-white group-hover:text-crimson transition-colors truncate">
-                        {h.mediaFilename || h.audioFilename || h.caseNumber}
+                        {h.mediaFilename || h.audioFilename || h.caseNumber || 'Sessão Audiovisual'}
                       </span>
                       <span
                         className={`px-2 py-0.5 rounded-full text-[11px] font-bold border shrink-0 ${
@@ -310,7 +310,7 @@ export default function CaseDetailPage() {
                       </span>
                     </div>
                     <p className="text-[11px] font-mono text-dark-muted truncate tabular-nums">
-                      {h.caseNumber}
+                      {h.caseNumber || 'Sem processo vinculado'}
                     </p>
                   </div>
 

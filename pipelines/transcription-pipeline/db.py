@@ -409,42 +409,38 @@ def get_hearing_duration_ms(hearing_id: str) -> int:
         logger.warning(f"Could not query hearing duration for {hearing_id}: {e}")
     return known_ms if known_ms > 0 else 180000
 
-def ensure_hearing_exists(hearing_id: str, case_number: str = "0000000-00.0000.0.00.0000"):
-    """Ensure parent case and hearing exist in database before transcript attachment."""
+def ensure_hearing_exists(hearing_id: str, case_number: str | None = None):
+    """Ensure hearing exists in database before transcript attachment (case link is optional)."""
+    clean_cn = (case_number or "").strip()
+    if (
+        not clean_cn
+        or clean_cn.lower() in ("null", "none")
+        or clean_cn.startswith("0000000-")
+        or (clean_cn.startswith("100000") and clean_cn.endswith("-88.2026.8.26.0100"))
+    ):
+        clean_cn = None
     with get_db_connection() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT id FROM tb_hearings WHERE id = %s LIMIT 1", (hearing_id,))
             if not cur.fetchone():
-                cur.execute("SELECT id FROM tb_cases WHERE case_number = %s LIMIT 1", (case_number,))
-                case_row = cur.fetchone()
-                if case_row:
-                    case_id = str(case_row[0])
-                else:
-                    case_id = str(uuid.uuid4())
-                    cur.execute(
-                        """
-                        INSERT INTO tb_cases (id, case_number, court_jurisdiction, legal_branch, subject, plaintiff_name, defendant_name, judge_name)
-                        VALUES (%s, %s, '', 'CIVIL', '', '', '', '')
-                        ON CONFLICT (case_number) DO UPDATE SET updated_at = CURRENT_TIMESTAMP
-                        RETURNING id
-                        """,
-                        (case_id, case_number),
-                    )
-                    inserted_case = cur.fetchone()
-                    if inserted_case:
-                        case_id = str(inserted_case[0])
+                case_id = None
+                if clean_cn:
+                    cur.execute("SELECT id FROM tb_cases WHERE case_number = %s LIMIT 1", (clean_cn,))
+                    case_row = cur.fetchone()
+                    if case_row:
+                        case_id = str(case_row[0])
 
                 cur.execute(
                     """
-                    INSERT INTO tb_hearings (id, case_id, hearing_type, scheduled_date_time, status)
-                    VALUES (%s, %s, 'INSTRUCAO_E_JULGAMENTO', CURRENT_TIMESTAMP, 'PROCESSING_TRANSCRIPTION')
+                    INSERT INTO tb_hearings (id, case_id, case_number, process_number, hearing_type, scheduled_date_time, status)
+                    VALUES (%s, %s, %s, %s, 'INSTRUCAO_E_JULGAMENTO', CURRENT_TIMESTAMP, 'PROCESSING_TRANSCRIPTION')
                     ON CONFLICT (id) DO NOTHING
                     """,
-                    (hearing_id, case_id),
+                    (hearing_id, case_id, clean_cn, clean_cn),
                 )
         conn.commit()
 
-def update_hearing_status(hearing_id: str, status: str, case_number: str = "0000000-00.0000.0.00.0000"):
+def update_hearing_status(hearing_id: str, status: str, case_number: str | None = None):
     """Update the lifecycle status of a judicial hearing."""
     ensure_hearing_exists(hearing_id, case_number)
     with get_db_connection() as conn:

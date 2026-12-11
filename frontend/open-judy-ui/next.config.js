@@ -14,9 +14,18 @@ const nextConfig = {
     const agentGardenService = process.env.AGENT_GARDEN_SERVICE_URL || 'http://localhost:8088';
     const indexerService = process.env.INDEXER_SERVICE_URL || 'http://localhost:8089';
     const notebookService = process.env.NOTEBOOK_SERVICE_URL || 'http://localhost:8090';
+    const documentService = process.env.DOCUMENT_SERVICE_URL || 'http://document-service:8092';
     const keycloakService = process.env.KEYCLOAK_URL || 'http://localhost:8080';
 
     return [
+      {
+        source: '/api/v1/documents',
+        destination: `${documentService}/api/v1/documents`,
+      },
+      {
+        source: '/api/v1/documents/:path*',
+        destination: `${documentService}/api/v1/documents/:path*`,
+      },
       {
         source: '/api/v1/cases/:path*',
         destination: `${caseService}/api/v1/cases/:path*`,

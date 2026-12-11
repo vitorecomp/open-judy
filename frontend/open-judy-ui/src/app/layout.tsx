@@ -26,6 +26,16 @@ export const metadata: Metadata = {
   title: 'PODER JUDICIÁRIO | Sistema Open Judy — Registro Audiovisual e Instrução Processual (CNJ)',
   description:
     'Sistema Institucional de Degravação Audiovisual, Instrução Probatória e Apoio à Decisão Judicial em conformidade com as Resoluções CNJ nº 105/2010 e nº 332/2020.',
+  icons: {
+    icon: [
+      { url: '/favicon.svg', type: 'image/svg+xml' },
+      { url: '/favicon-32x32.png', sizes: '32x32', type: 'image/png' },
+      { url: '/favicon-16x16.png', sizes: '16x16', type: 'image/png' },
+      { url: '/favicon.ico', sizes: 'any' },
+    ],
+    shortcut: ['/favicon.ico'],
+    apple: [{ url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
+  },
 };
 
 const ACCENT_MAP: Record<string, { color: string; dark: string; light: string; glow: string }> = {

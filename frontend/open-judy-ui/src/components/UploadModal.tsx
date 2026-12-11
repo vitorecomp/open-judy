@@ -1,18 +1,28 @@
 'use client';
 
-import React, { useState } from 'react';
-import { X, Upload, Music, Video, FileText, CheckCircle2, AlertCircle, Sparkles } from 'lucide-react';
-import { MediaType, HearingType } from '@/lib/types';
+import React, { useState, useEffect } from 'react';
+import { X, Upload, Music, Video, Sparkles } from 'lucide-react';
+import { MediaType, HearingType, Case } from '@/lib/types';
 import { api } from '@/lib/api';
 
 interface UploadModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess: (hearingId: string) => void;
+  defaultCaseId?: string;
+  defaultCaseNumber?: string;
 }
 
-export default function UploadModal({ isOpen, onClose, onSuccess }: UploadModalProps) {
-  const [caseNumber, setCaseNumber] = useState('0005891-12.2024.8.26.0100');
+export default function UploadModal({
+  isOpen,
+  onClose,
+  onSuccess,
+  defaultCaseId = '',
+  defaultCaseNumber = '',
+}: UploadModalProps) {
+  const [availableCases, setAvailableCases] = useState<Case[]>([]);
+  const [selectedCaseId, setSelectedCaseId] = useState(defaultCaseId);
+  const [caseNumber, setCaseNumber] = useState(defaultCaseNumber);
   const [courtVara, setCourtVara] = useState('');
   const [hearingType, setHearingType] = useState('INSTRUCAO_E_JULGAMENTO');
   const [mediaType, setMediaType] = useState<MediaType>('VIDEO');
@@ -20,7 +30,32 @@ export default function UploadModal({ isOpen, onClose, onSuccess }: UploadModalP
   const [isUploading, setIsUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    setSelectedCaseId(defaultCaseId || '');
+    setCaseNumber(defaultCaseNumber || '');
+    api
+      .listCases()
+      .then((list) => setAvailableCases(Array.isArray(list) ? list : []))
+      .catch(() => setAvailableCases([]));
+  }, [isOpen, defaultCaseId, defaultCaseNumber]);
+
   if (!isOpen) return null;
+
+  const handleSelectCase = (caseIdVal: string) => {
+    setSelectedCaseId(caseIdVal);
+    if (!caseIdVal) {
+      setCaseNumber('');
+      return;
+    }
+    const found = availableCases.find((c) => c.id === caseIdVal);
+    if (found) {
+      setCaseNumber(found.caseNumber || '');
+      if (found.courtJurisdiction && !courtVara) {
+        setCourtVara(found.courtJurisdiction);
+      }
+    }
+  };
 
   const handleFileChange = (file: File) => {
     setSelectedFile(file);
@@ -49,8 +84,13 @@ export default function UploadModal({ isOpen, onClose, onSuccess }: UploadModalP
         selectedFile?.name ||
         (mediaType === 'VIDEO' ? 'audiencia_instrucao.mp4' : 'audiencia_gravacao.mp3');
 
+      const trimmedCaseNumber = caseNumber.trim() || null;
+      const trimmedCaseId = selectedCaseId.trim() || null;
+
       const createdHearing = await api.createHearing({
-        caseNumber: caseNumber.trim(),
+        caseId: trimmedCaseId,
+        caseNumber: trimmedCaseNumber,
+        processNumber: trimmedCaseNumber,
         courtJurisdiction: courtVara.trim(),
         hearingType: hearingType as HearingType,
         mediaType,
@@ -62,7 +102,7 @@ export default function UploadModal({ isOpen, onClose, onSuccess }: UploadModalP
 
       await api.enqueueTranscription(
         createdHearing.id,
-        createdHearing.caseNumber,
+        createdHearing.caseNumber || null,
         `s3://open-judy-audio-archive/${filename}`
       );
 
@@ -149,44 +189,26 @@ export default function UploadModal({ isOpen, onClose, onSuccess }: UploadModalP
 
           <div>
             <label className="block text-slate-300 font-semibold mb-1">
-              Numeração Única dos Autos (Res. CNJ nº 65/2008)
+              Processo Vinculado (Opcional — 1 Processo → N Audiências)
             </label>
-            <input
-              type="text"
-              required
-              value={caseNumber}
-              onChange={(e) => setCaseNumber(e.target.value)}
-              className="w-full bg-dark-bg border border-dark-border rounded-lg px-3.5 py-2 text-white font-mono focus:outline-none focus:border-crimson transition-colors"
-            />
-          </div>
-
-          <div>
-            <label className="block text-slate-300 font-semibold mb-1">
-              Órgão Julgador / Vara / Comarca (Opcional)
-            </label>
-            <input
-              type="text"
-              placeholder="Ex: 3ª Vara Cível Central — Foro João Mendes Jr."
-              value={courtVara}
-              onChange={(e) => setCourtVara(e.target.value)}
-              className="w-full bg-dark-bg border border-dark-border rounded-lg px-3.5 py-2 text-white placeholder-dark-muted focus:outline-none focus:border-crimson transition-colors"
-            />
-          </div>
-
-          <div>
-            <label className="block text-slate-300 font-semibold mb-1">Natureza do Ato Processual (TPU/CNJ)</label>
             <select
-              value={hearingType}
-              onChange={(e) => setHearingType(e.target.value)}
-              aria-label="Selecionar natureza da audiência"
+              value={selectedCaseId}
+              onChange={(e) => handleSelectCase(e.target.value)}
+              aria-label="Selecionar processo cadastrado (opcional)"
               className="w-full bg-dark-bg border border-dark-border rounded-lg px-3.5 py-2 text-white focus:outline-none focus:border-crimson transition-colors"
             >
-              <option value="INSTRUCAO_E_JULGAMENTO">Audiência de Instrução e Julgamento (CPC Art. 358)</option>
-              <option value="CONCILIACAO">Audiência de Conciliação e Mediação (CPC Art. 334)</option>
-              <option value="CUSTODIA">Audiência de Custódia (Res. CNJ nº 213/2015)</option>
-              <option value="UNA">Audiência Una (Rito Trabalhista / Juizado Especial)</option>
-              <option value="INTERROGATORIO">Interrogatório Judicial (CPP Art. 185)</option>
+              <option value="">Sem processo vinculado (Opcional)</option>
+              {availableCases.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.caseNumber} {c.subject ? `— ${c.subject}` : ''}
+                </option>
+              ))}
             </select>
+            {availableCases.length === 0 && (
+              <p className="text-[11px] text-dark-muted mt-1">
+                Nenhum processo cadastrado no acervo no momento. A audiência poderá ser vinculada posteriormente.
+              </p>
+            )}
           </div>
 
           {/* File Drag and Drop Zone */}

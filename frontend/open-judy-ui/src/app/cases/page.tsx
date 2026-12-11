@@ -41,6 +41,7 @@ export default function CasesPage() {
   const [newSubject, setNewSubject] = useState('');
   const [newCourt, setNewCourt] = useState('');
   const [newBranch, setNewBranch] = useState('CIVIL');
+  const [newHearingType, setNewHearingType] = useState('INSTRUCAO_E_JULGAMENTO');
   const [newPlaintiff, setNewPlaintiff] = useState('');
   const [newDefendant, setNewDefendant] = useState('');
   const [newJudge, setNewJudge] = useState('');
@@ -463,14 +464,31 @@ export default function CasesPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-slate-300 font-semibold mb-1">Vara / Jurisdição</label>
+                  <label className="block text-slate-300 font-semibold mb-1">Órgão Julgador / Vara / Comarca</label>
                   <input
                     type="text"
+                    placeholder="Ex: 3ª Vara Cível Central — Foro João Mendes Jr."
                     value={newCourt}
                     onChange={(e) => setNewCourt(e.target.value)}
-                    className="w-full bg-dark-input border border-dark-border rounded-xl px-3 py-2 text-white focus:outline-none focus:border-crimson"
+                    className="w-full bg-dark-input border border-dark-border rounded-xl px-3 py-2 text-white placeholder-dark-muted focus:outline-none focus:border-crimson"
                   />
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-slate-300 font-semibold mb-1">Natureza do Ato Processual (TPU/CNJ)</label>
+                <select
+                  value={newHearingType}
+                  onChange={(e) => setNewHearingType(e.target.value)}
+                  aria-label="Selecionar natureza do ato processual"
+                  className="w-full bg-dark-input border border-dark-border rounded-xl px-3.5 py-2 text-white focus:outline-none focus:border-crimson"
+                >
+                  <option value="INSTRUCAO_E_JULGAMENTO">Audiência de Instrução e Julgamento (CPC Art. 358)</option>
+                  <option value="CONCILIACAO">Audiência de Conciliação e Mediação (CPC Art. 334)</option>
+                  <option value="CUSTODIA">Audiência de Custódia (Res. CNJ nº 213/2015)</option>
+                  <option value="UNA">Audiência Una (Rito Trabalhista / Juizado Especial)</option>
+                  <option value="INTERROGATORIO">Interrogatório Judicial (CPP Art. 185)</option>
+                </select>
               </div>
 
               <div>

@@ -10,6 +10,8 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
+import org.openjudy.caseservice.model.JudicialCase;
+import org.openjudy.caseservice.service.CaseService;
 import org.openjudy.common.dto.HearingDTO;
 import org.openjudy.common.dto.ParticipantDTO;
 import org.openjudy.common.enums.AudioProcessingStatus;
@@ -38,23 +40,47 @@ public class HearingResource {
     @Inject
     ObjectMapper objectMapper;
 
+    @Inject
+    CaseService caseService;
+
     private final List<HearingDTO> hearingList = new CopyOnWriteArrayList<>();
     private final Map<UUID, HearingDTO> hearings = new ConcurrentHashMap<>();
 
     private static final String DEFAULT_PROMPT_VERSION = "PROMPT_AUDIO_VIDEO_TRANSCRIPTION v3 (OPT_V1_DIARIZATION_SURGICAL)";
     private static final String DEFAULT_PIPELINE_VERSION = "v3.2-VAD-SYNC (gemini-3.8-flash)";
 
-    private HearingDTO ensurePromptMetadata(HearingDTO h) {
+    private HearingDTO sanitizeAndNormalize(HearingDTO h) {
         if (h == null) return null;
         String pv = (h.promptVersion() != null && !h.promptVersion().isBlank()) ? h.promptVersion() : DEFAULT_PROMPT_VERSION;
         String plv = (h.pipelineVersion() != null && !h.pipelineVersion().isBlank()) ? h.pipelineVersion() : DEFAULT_PIPELINE_VERSION;
-        if (pv.equals(h.promptVersion()) && plv.equals(h.pipelineVersion())) {
-            return h;
+
+        UUID validCaseId = h.caseId();
+        String validCaseNumber = h.caseNumber();
+
+        if (CaseService.isFictitiousCaseNumber(validCaseNumber)) {
+            validCaseNumber = null;
         }
+        if (validCaseId != null) {
+            var foundCase = caseService != null ? caseService.getCase(validCaseId) : java.util.Optional.<JudicialCase>empty();
+            if (foundCase.isPresent()) {
+                validCaseNumber = foundCase.get().getCaseNumber();
+                caseService.linkHearingToCase(validCaseId, h.id());
+            } else if (validCaseNumber == null) {
+                // Orphaned or fictitious caseId that does not exist in CaseService
+                validCaseId = null;
+            }
+        } else if (validCaseNumber != null && caseService != null) {
+            var foundByNum = caseService.getCaseByNumber(validCaseNumber);
+            if (foundByNum.isPresent()) {
+                validCaseId = foundByNum.get().getId();
+                caseService.linkHearingToCase(validCaseId, h.id());
+            }
+        }
+
         return new HearingDTO(
                 h.id(),
-                h.caseId(),
-                h.caseNumber(),
+                validCaseId,
+                validCaseNumber,
                 h.courtJurisdiction(),
                 h.hearingType(),
                 h.scheduledDateTime(),
@@ -87,12 +113,20 @@ public class HearingResource {
                         STORE_PATH.toFile(),
                         new TypeReference<List<HearingDTO>>() {}
                 );
+                boolean dirty = false;
                 for (HearingDTO raw : loaded) {
-                    HearingDTO h = ensurePromptMetadata(raw);
+                    HearingDTO h = sanitizeAndNormalize(raw);
                     if (h != null && h.id() != null) {
+                        if (!java.util.Objects.equals(raw.caseId(), h.caseId())
+                                || !java.util.Objects.equals(raw.caseNumber(), h.caseNumber())) {
+                            dirty = true;
+                        }
                         hearings.put(h.id(), h);
                         hearingList.add(h);
                     }
+                }
+                if (dirty) {
+                    saveToDisk();
                 }
             }
         } catch (Exception ignored) {}
@@ -106,9 +140,74 @@ public class HearingResource {
     }
 
     @GET
-    @Operation(summary = "List judicial hearings")
-    public List<HearingDTO> listHearings() {
-        return hearingList;
+    @Operation(summary = "List judicial hearings (optionally filtered by caseId or caseNumber)")
+    public List<HearingDTO> listHearings(
+            @QueryParam("caseId") UUID caseId,
+            @QueryParam("caseNumber") String caseNumber) {
+        if (caseId == null && (caseNumber == null || caseNumber.isBlank())) {
+            return hearingList;
+        }
+        return hearingList.stream()
+                .filter(h -> {
+                    if (caseId != null && !caseId.equals(h.caseId())) {
+                        return false;
+                    }
+                    if (caseNumber != null && !caseNumber.isBlank()) {
+                        return h.caseNumber() != null && h.caseNumber().equalsIgnoreCase(caseNumber.trim());
+                    }
+                    return true;
+                })
+                .toList();
+    }
+
+    @GET
+    @Path("/by-case/{caseId}")
+    @Operation(summary = "List all hearings linked to a specific judicial case (1 Processo -> N Audiências)")
+    public List<HearingDTO> listHearingsByCase(@PathParam("caseId") UUID caseId) {
+        return listHearings(caseId, null);
+    }
+
+    public void unlinkHearingsForDeletedCase(UUID deletedCaseId) {
+        if (deletedCaseId == null) return;
+        boolean modified = false;
+        for (int i = 0; i < hearingList.size(); i++) {
+            HearingDTO h = hearingList.get(i);
+            if (deletedCaseId.equals(h.caseId())) {
+                HearingDTO unlinked = new HearingDTO(
+                        h.id(),
+                        null,
+                        null,
+                        h.courtJurisdiction(),
+                        h.hearingType(),
+                        h.scheduledDateTime(),
+                        h.status(),
+                        h.mediaType(),
+                        h.audioUrl(),
+                        h.audioFilename(),
+                        h.audioDurationSeconds(),
+                        h.audioSizeBytes(),
+                        h.mediaUrl(),
+                        h.mediaFilename(),
+                        h.mediaDurationSeconds(),
+                        h.mediaSizeBytes(),
+                        h.participants(),
+                        h.transcriptSegments(),
+                        h.ataDraft(),
+                        h.summary(),
+                        h.promptVersion(),
+                        h.pipelineVersion(),
+                        h.createdAt(),
+                        Instant.now()
+                );
+                hearingList.set(i, unlinked);
+                hearings.put(h.id(), unlinked);
+                syncHearingCaseLinkToDb(h.id(), null, null);
+                modified = true;
+            }
+        }
+        if (modified) {
+            saveToDisk();
+        }
     }
 
     @GET
@@ -126,20 +225,60 @@ public class HearingResource {
     }
 
     @POST
-    @Operation(summary = "Schedule or register a new judicial hearing")
+    @Operation(summary = "Schedule or register a new judicial hearing (optional link to 1 JudicialCase)")
     public Response createHearing(Map<String, Object> body) {
         UUID id = body != null && body.get("id") != null
                 ? UUID.fromString(body.get("id").toString())
                 : UUID.randomUUID();
-        UUID caseId = body != null && body.get("caseId") != null
-                ? UUID.fromString(body.get("caseId").toString())
-                : id;
-        String caseNumber = body != null && body.get("caseNumber") != null
-                ? body.get("caseNumber").toString()
-                : "0000000-00.2026.8.26.0100";
+
+        UUID caseId = null;
+        if (body != null && body.get("caseId") != null) {
+            String rawCaseId = body.get("caseId").toString().trim();
+            if (!rawCaseId.isBlank() && !"null".equalsIgnoreCase(rawCaseId)) {
+                try {
+                    caseId = UUID.fromString(rawCaseId);
+                } catch (Exception ignored) {}
+            }
+        }
+
+        String caseNumber = null;
+        if (body != null) {
+            Object rawCn = body.get("caseNumber") != null ? body.get("caseNumber") : body.get("processNumber");
+            if (rawCn != null) {
+                String cnStr = rawCn.toString().trim();
+                if (!cnStr.isBlank() && !"null".equalsIgnoreCase(cnStr) && !CaseService.isFictitiousCaseNumber(cnStr)) {
+                    caseNumber = cnStr;
+                }
+            }
+        }
+
         String courtJurisdiction = body != null && body.get("courtJurisdiction") != null
                 ? body.get("courtJurisdiction").toString().trim()
                 : "";
+
+        if (caseId != null && caseService != null) {
+            var foundCase = caseService.getCase(caseId);
+            if (foundCase.isPresent()) {
+                caseNumber = foundCase.get().getCaseNumber();
+                if (courtJurisdiction.isBlank() && foundCase.get().getCourtJurisdiction() != null) {
+                    courtJurisdiction = foundCase.get().getCourtJurisdiction();
+                }
+                caseService.linkHearingToCase(caseId, id);
+            } else if (caseNumber == null) {
+                // Do not bind to a non-existent caseId when no valid caseNumber was supplied
+                caseId = null;
+            }
+        } else if (caseNumber != null && caseService != null) {
+            var foundByNum = caseService.getCaseByNumber(caseNumber);
+            if (foundByNum.isPresent()) {
+                caseId = foundByNum.get().getId();
+                if (courtJurisdiction.isBlank() && foundByNum.get().getCourtJurisdiction() != null) {
+                    courtJurisdiction = foundByNum.get().getCourtJurisdiction();
+                }
+                caseService.linkHearingToCase(caseId, id);
+            }
+        }
+
         HearingType hearingType = HearingType.INSTRUCAO_E_JULGAMENTO;
         if (body != null && body.get("hearingType") != null) {
             try {
@@ -214,6 +353,7 @@ public class HearingResource {
         hearingList.removeIf(h -> h.id().equals(id));
         hearingList.add(created);
         saveToDisk();
+        syncHearingCaseLinkToDb(id, caseId, caseNumber);
 
         boolean shouldEnqueue = body == null || !Boolean.FALSE.equals(body.get("enqueueTranscription"));
         if (shouldEnqueue) {
@@ -224,12 +364,86 @@ public class HearingResource {
     }
 
     @PUT
+    @Path("/{id}")
+    @Operation(summary = "Update judicial hearing details including optional process link (1 Processo -> N Audiências)")
+    public Response updateHearing(@PathParam("id") UUID id, Map<String, Object> body) {
+        return updateHearingMetadata(id, body);
+    }
+
+    @PATCH
+    @Path("/{id}")
+    @Operation(summary = "Partially update judicial hearing details including optional process link (caseId / caseNumber / processNumber)")
+    public Response patchHearing(@PathParam("id") UUID id, Map<String, Object> body) {
+        return updateHearingMetadata(id, body);
+    }
+
+    @PUT
     @Path("/{id}/metadata")
-    @Operation(summary = "Update hearing pipeline status and AI-extracted metadata (participants, hearingType)")
+    @Operation(summary = "Update hearing pipeline status, optional process link (caseId/caseNumber), and AI-extracted metadata")
     public Response updateHearingMetadata(@PathParam("id") UUID id, Map<String, Object> body) {
         HearingDTO existing = hearings.get(id);
         if (existing == null) {
             return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
+        UUID updatedCaseId = existing.caseId();
+        String updatedCaseNumber = existing.caseNumber();
+        boolean caseLinkModified = false;
+
+        if (body != null && (body.containsKey("caseId") || body.containsKey("caseNumber") || body.containsKey("processNumber"))) {
+            caseLinkModified = true;
+            boolean explicitCaseIdProvided = body.containsKey("caseId");
+            boolean explicitCaseNumberProvided = body.containsKey("caseNumber") || body.containsKey("processNumber");
+
+            if (explicitCaseIdProvided) {
+                Object rawCaseId = body.get("caseId");
+                if (rawCaseId == null || rawCaseId.toString().isBlank() || "null".equalsIgnoreCase(rawCaseId.toString().trim())) {
+                    updatedCaseId = null;
+                    if (!explicitCaseNumberProvided) {
+                        updatedCaseNumber = null;
+                    }
+                } else {
+                    try {
+                        updatedCaseId = UUID.fromString(rawCaseId.toString().trim());
+                    } catch (Exception ignored) {
+                        updatedCaseId = null;
+                    }
+                }
+            }
+
+            if (explicitCaseNumberProvided) {
+                Object rawCn = body.containsKey("caseNumber") ? body.get("caseNumber") : body.get("processNumber");
+                if (rawCn == null || rawCn.toString().isBlank() || "null".equalsIgnoreCase(rawCn.toString().trim())
+                        || CaseService.isFictitiousCaseNumber(rawCn.toString())) {
+                    updatedCaseNumber = null;
+                    if (!explicitCaseIdProvided) {
+                        updatedCaseId = null;
+                    }
+                } else {
+                    updatedCaseNumber = rawCn.toString().trim();
+                }
+            }
+
+            if (updatedCaseId != null && caseService != null) {
+                var foundCase = caseService.getCase(updatedCaseId);
+                if (foundCase.isPresent()) {
+                    updatedCaseNumber = foundCase.get().getCaseNumber();
+                    caseService.linkHearingToCase(updatedCaseId, id);
+                } else if (updatedCaseNumber == null) {
+                    updatedCaseId = null;
+                    caseService.unlinkHearingFromCases(id);
+                }
+            } else if (updatedCaseNumber != null && caseService != null) {
+                var foundByNum = caseService.getCaseByNumber(updatedCaseNumber);
+                if (foundByNum.isPresent()) {
+                    updatedCaseId = foundByNum.get().getId();
+                    caseService.linkHearingToCase(updatedCaseId, id);
+                } else {
+                    caseService.unlinkHearingFromCases(id);
+                }
+            } else if (caseService != null) {
+                caseService.unlinkHearingFromCases(id);
+            }
         }
 
         AudioProcessingStatus updatedStatus = existing.status();
@@ -249,6 +463,18 @@ public class HearingResource {
         String updatedJurisdiction = existing.courtJurisdiction();
         if (body != null && body.containsKey("courtJurisdiction") && body.get("courtJurisdiction") != null) {
             updatedJurisdiction = body.get("courtJurisdiction").toString().trim();
+        } else if (updatedCaseId != null && (updatedJurisdiction == null || updatedJurisdiction.isBlank()) && caseService != null) {
+            var foundCase = caseService.getCase(updatedCaseId);
+            if (foundCase.isPresent() && foundCase.get().getCourtJurisdiction() != null) {
+                updatedJurisdiction = foundCase.get().getCourtJurisdiction();
+            }
+        }
+
+        Instant updatedScheduledDateTime = existing.scheduledDateTime();
+        if (body != null && body.get("scheduledDateTime") != null) {
+            try {
+                updatedScheduledDateTime = Instant.parse(body.get("scheduledDateTime").toString());
+            } catch (Exception ignored) {}
         }
 
         List<ParticipantDTO> updatedParticipants = existing.participants();
@@ -268,11 +494,11 @@ public class HearingResource {
 
         HearingDTO updated = new HearingDTO(
                 existing.id(),
-                existing.caseId(),
-                existing.caseNumber(),
+                updatedCaseId,
+                updatedCaseNumber,
                 updatedJurisdiction,
                 updatedType,
-                existing.scheduledDateTime(),
+                updatedScheduledDateTime,
                 updatedStatus,
                 existing.mediaType(),
                 existing.mediaUrl(),
@@ -301,7 +527,76 @@ public class HearingResource {
             }
         }
         saveToDisk();
+        if (caseLinkModified) {
+            syncHearingCaseLinkToDb(id, updatedCaseId, updatedCaseNumber);
+        }
         return Response.ok(updated).build();
+    }
+
+    public void syncHearingsForUpdatedCase(JudicialCase updatedCase) {
+        if (updatedCase == null || updatedCase.getId() == null) return;
+        UUID cId = updatedCase.getId();
+        boolean modified = false;
+        for (int i = 0; i < hearingList.size(); i++) {
+            HearingDTO h = hearingList.get(i);
+            if (cId.equals(h.caseId()) && !java.util.Objects.equals(h.caseNumber(), updatedCase.getCaseNumber())) {
+                HearingDTO synced = new HearingDTO(
+                        h.id(),
+                        cId,
+                        updatedCase.getCaseNumber(),
+                        (h.courtJurisdiction() == null || h.courtJurisdiction().isBlank())
+                                ? updatedCase.getCourtJurisdiction()
+                                : h.courtJurisdiction(),
+                        h.hearingType(),
+                        h.scheduledDateTime(),
+                        h.status(),
+                        h.mediaType(),
+                        h.audioUrl(),
+                        h.audioFilename(),
+                        h.audioDurationSeconds(),
+                        h.audioSizeBytes(),
+                        h.mediaUrl(),
+                        h.mediaFilename(),
+                        h.mediaDurationSeconds(),
+                        h.mediaSizeBytes(),
+                        h.participants(),
+                        h.transcriptSegments(),
+                        h.ataDraft(),
+                        h.summary(),
+                        h.promptVersion(),
+                        h.pipelineVersion(),
+                        h.createdAt(),
+                        Instant.now()
+                );
+                hearingList.set(i, synced);
+                hearings.put(h.id(), synced);
+                syncHearingCaseLinkToDb(h.id(), cId, updatedCase.getCaseNumber());
+                modified = true;
+            }
+        }
+        if (modified) {
+            saveToDisk();
+        }
+    }
+
+    private void syncHearingCaseLinkToDb(UUID hearingId, UUID caseId, String caseNumber) {
+        String transcriptionBaseUrl = System.getenv().getOrDefault("TRANSCRIPTION_SERVICE_URL", "http://transcription-service:8083");
+        try {
+            java.util.Map<String, Object> payload = new java.util.HashMap<>();
+            payload.put("caseId", caseId != null ? caseId.toString() : null);
+            payload.put("caseNumber", caseNumber);
+            payload.put("processNumber", caseNumber);
+            String payloadJson = objectMapper.writeValueAsString(payload);
+            java.net.URI uri = java.net.URI.create(transcriptionBaseUrl + "/api/v1/ai/hearings/" + hearingId + "/case-link");
+            java.net.http.HttpRequest req = java.net.http.HttpRequest.newBuilder(uri)
+                    .header("Content-Type", "application/json")
+                    .PUT(java.net.http.HttpRequest.BodyPublishers.ofString(payloadJson))
+                    .timeout(java.time.Duration.ofSeconds(5))
+                    .build();
+            java.net.http.HttpClient.newHttpClient()
+                    .sendAsync(req, java.net.http.HttpResponse.BodyHandlers.ofString());
+        } catch (Exception ignored) {
+        }
     }
 
     private List<ParticipantDTO> parseParticipants(Object rawParticipants) {
@@ -341,9 +636,10 @@ public class HearingResource {
     private void triggerTranscriptionPipeline(UUID hearingId, String caseNumber, String mediaType, String filename, boolean forceReprocess) {
         String transcriptionBaseUrl = System.getenv().getOrDefault("TRANSCRIPTION_SERVICE_URL", "http://transcription-service:8083");
         try {
+            String safeCaseNumber = caseNumber != null ? caseNumber : "";
             String query = String.format(
                     "caseNumber=%s&mediaType=%s&filename=%s&forceReprocess=%s",
-                    URLEncoder.encode(caseNumber, StandardCharsets.UTF_8),
+                    URLEncoder.encode(safeCaseNumber, StandardCharsets.UTF_8),
                     URLEncoder.encode(mediaType, StandardCharsets.UTF_8),
                     URLEncoder.encode(filename, StandardCharsets.UTF_8),
                     forceReprocess
@@ -369,7 +665,10 @@ public class HearingResource {
         HearingDTO existing = hearings.get(id);
         String caseNumber = existing != null && existing.caseNumber() != null
                 ? existing.caseNumber()
-                : (body != null && body.get("caseNumber") != null ? body.get("caseNumber").toString() : "0000000-00.2026.8.26.0100");
+                : (body != null && body.get("caseNumber") != null ? body.get("caseNumber").toString() : null);
+        if (CaseService.isFictitiousCaseNumber(caseNumber)) {
+            caseNumber = null;
+        }
         String mediaFilename = existing != null && existing.mediaFilename() != null
                 ? existing.mediaFilename()
                 : (body != null && body.get("mediaFilename") != null ? body.get("mediaFilename").toString() : "audiencia.mp4");
@@ -386,14 +685,14 @@ public class HearingResource {
 
         String transcriptionBaseUrl = System.getenv().getOrDefault("TRANSCRIPTION_SERVICE_URL", "http://transcription-service:8083");
         try {
-            String payloadJson = objectMapper.writeValueAsString(Map.of(
-                    "hearingId", id.toString(),
-                    "caseNumber", caseNumber,
-                    "mediaFilename", mediaFilename,
-                    "filename", mediaFilename,
-                    "mediaType", mediaType,
-                    "forceReprocess", forceReprocess
-            ));
+            java.util.Map<String, Object> payload = new java.util.HashMap<>();
+            payload.put("hearingId", id.toString());
+            payload.put("caseNumber", caseNumber);
+            payload.put("mediaFilename", mediaFilename);
+            payload.put("filename", mediaFilename);
+            payload.put("mediaType", mediaType);
+            payload.put("forceReprocess", forceReprocess);
+            String payloadJson = objectMapper.writeValueAsString(payload);
             java.net.URI uri = java.net.URI.create(transcriptionBaseUrl + "/api/v1/transcriptions/process");
             java.net.http.HttpRequest req = java.net.http.HttpRequest.newBuilder(uri)
                     .header("Content-Type", "application/json")
@@ -409,14 +708,15 @@ public class HearingResource {
             triggerTranscriptionPipeline(id, caseNumber, mediaType, mediaFilename, forceReprocess);
         }
 
-        return Response.accepted(Map.of(
-                "status", "ENQUEUED",
-                "hearingId", id,
-                "caseNumber", caseNumber,
-                "mediaFilename", mediaFilename,
-                "forceReprocess", forceReprocess,
-                "endpoint", "/api/v1/hearings/" + id + "/reprocess"
-        )).build();
+        java.util.Map<String, Object> respMap = new java.util.HashMap<>();
+        respMap.put("status", "ENQUEUED");
+        respMap.put("hearingId", id);
+        respMap.put("caseNumber", caseNumber);
+        respMap.put("processNumber", caseNumber);
+        respMap.put("mediaFilename", mediaFilename);
+        respMap.put("forceReprocess", forceReprocess);
+        respMap.put("endpoint", "/api/v1/hearings/" + id + "/reprocess");
+        return Response.accepted(respMap).build();
     }
 
     @POST
@@ -427,16 +727,16 @@ public class HearingResource {
             @PathParam("blockId") String blockId,
             Map<String, Object> body) {
         HearingDTO existing = hearings.get(id);
-        String caseNumber = existing != null && existing.caseNumber() != null ? existing.caseNumber() : "0000000-00.2026.8.26.0100";
+        String caseNumber = existing != null && existing.caseNumber() != null ? existing.caseNumber() : null;
         String mediaFilename = existing != null && existing.mediaFilename() != null ? existing.mediaFilename() : "audiencia.mp4";
         String mediaType = existing != null && existing.mediaType() != null ? existing.mediaType().name() : "VIDEO";
         String transcriptionBaseUrl = System.getenv().getOrDefault("TRANSCRIPTION_SERVICE_URL", "http://transcription-service:8083");
         try {
-            String payloadJson = objectMapper.writeValueAsString(Map.of(
-                    "caseNumber", caseNumber,
-                    "mediaFilename", mediaFilename,
-                    "mediaType", mediaType
-            ));
+            java.util.Map<String, Object> payload = new java.util.HashMap<>();
+            payload.put("caseNumber", caseNumber);
+            payload.put("mediaFilename", mediaFilename);
+            payload.put("mediaType", mediaType);
+            String payloadJson = objectMapper.writeValueAsString(payload);
             java.net.URI uri = java.net.URI.create(transcriptionBaseUrl + "/api/v1/transcriptions/hearing/" + id + "/blocks/" + URLEncoder.encode(blockId, StandardCharsets.UTF_8) + "/reprocess");
             java.net.http.HttpRequest req = java.net.http.HttpRequest.newBuilder(uri)
                     .header("Content-Type", "application/json")
@@ -644,6 +944,9 @@ public class HearingResource {
     public Response deleteHearing(@PathParam("id") UUID id) {
         hearings.remove(id);
         hearingList.removeIf(h -> h.id().equals(id));
+        if (caseService != null) {
+            caseService.unlinkHearingFromCases(id);
+        }
         saveToDisk();
         return Response.noContent().build();
     }

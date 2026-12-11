@@ -220,12 +220,14 @@ export default function DashboardPage() {
                         <td className="py-3 px-4">
                           <Link
                             href={`/hearings/${h.id}`}
-                            className="font-mono text-xs font-bold text-white group-hover:text-crimson transition-colors tabular-nums block"
+                            className="font-mono text-xs font-bold text-white group-hover:text-crimson transition-colors tabular-nums block truncate max-w-[230px]"
                           >
-                            {h.caseNumber}
+                            {h.caseNumber || h.mediaFilename || h.audioFilename || 'Sessão Audiovisual'}
                           </Link>
-                          <span className="text-[11px] text-dark-muted block truncate max-w-[210px]">
-                            {h.mediaFilename || h.audioFilename || 'Gravação Judicial'}
+                          <span className="text-[11px] text-dark-muted block truncate max-w-[230px]">
+                            {h.caseNumber
+                              ? h.mediaFilename || h.audioFilename || 'Gravação Judicial'
+                              : 'Sem processo vinculado'}
                           </span>
                         </td>
                         <td className="py-3 px-4">
@@ -235,11 +237,13 @@ export default function DashboardPage() {
                             </span>
                             <div>
                               <span className="text-xs font-medium text-slate-200 block">
-                                {h.hearingType.includes('INSTRUCAO')
-                                  ? 'Instrução e Julgamento'
-                                  : h.hearingType.includes('CONCILIACAO')
-                                  ? 'Audiência de Conciliação'
-                                  : h.hearingType}
+                                {(h.caseId || h.caseNumber) && h.hearingType
+                                  ? h.hearingType.includes('INSTRUCAO')
+                                    ? 'Instrução e Julgamento'
+                                    : h.hearingType.includes('CONCILIACAO')
+                                    ? 'Audiência de Conciliação'
+                                    : h.hearingType
+                                  : 'Registro Audiovisual'}
                               </span>
                               <span className="text-[11px] font-mono text-dark-muted tabular-nums">
                                 Duração: {formatDuration(h.audioDurationSeconds)} • {h.participants?.length || 0} depoentes

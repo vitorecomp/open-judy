@@ -235,7 +235,25 @@ export default function HearingsPage() {
 
   const getPresidingParticipant = (h: Hearing) => {
     const parts = h.participants || [];
-    return parts.find((p) => p.role === 'MAGISTRADO') || parts[0] || null;
+    const genericNames = new Set([
+      'magistrado',
+      'magistrada',
+      'magistrado presidente',
+      'magistrada presidente',
+      'juiz',
+      'juíza',
+      'juiz de direito',
+      'juíza de direito',
+      'presidente',
+    ]);
+    return (
+      parts.find(
+        (p) =>
+          p.role === 'MAGISTRADO' &&
+          p.name &&
+          !genericNames.has(p.name.trim().toLowerCase())
+      ) || null
+    );
   };
 
   const getTypeBadge = (type: string) => {
@@ -301,8 +319,9 @@ export default function HearingsPage() {
         : !isVideo;
     const mediaName = (h.mediaFilename || h.audioFilename || '').toLowerCase();
     const jurisdiction = (h.courtJurisdiction || '').toLowerCase();
+    const caseNumStr = (h.caseNumber || '').toLowerCase();
     const matchesSearch = searchTerm
-      ? h.caseNumber.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      ? caseNumStr.includes(searchTerm.toLowerCase()) ||
         jurisdiction.includes(searchTerm.toLowerCase()) ||
         mediaName.includes(searchTerm.toLowerCase())
       : true;
@@ -548,7 +567,7 @@ export default function HearingsPage() {
                           type="checkbox"
                           checked={isSelected}
                           onChange={() => handleToggleSelect(h.id)}
-                          aria-label={`Selecionar audiência ${h.caseNumber}`}
+                          aria-label={`Selecionar audiência ${h.caseNumber || h.mediaFilename || h.id}`}
                           className="rounded bg-dark-input border-dark-border text-crimson focus:ring-0 cursor-pointer w-4 h-4 touch-target-expand"
                         />
                       </td>
@@ -572,12 +591,12 @@ export default function HearingsPage() {
                           <div className="flex flex-col min-w-0">
                             <div className="flex items-center gap-1.5">
                               <span className="font-sans font-bold text-xs text-white truncate">
-                                {h.mediaFilename || h.audioFilename || h.caseNumber}
+                                {h.mediaFilename || h.audioFilename || h.caseNumber || 'Sessão Audiovisual'}
                               </span>
                               <ArrowRight className="w-3 h-3 text-crimson opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
                             </div>
                             <div className="flex items-center gap-2 text-[11px] font-mono font-normal text-dark-muted mt-0.5 tabular-nums">
-                              <span>{h.caseNumber}</span>
+                              <span>{h.caseNumber || 'Sem processo vinculado'}</span>
                               <span>•</span>
                               <span className="text-slate-300 font-semibold">{formatDuration(h.audioDurationSeconds)}</span>
                               {h.audioSizeBytes ? (
@@ -634,16 +653,24 @@ export default function HearingsPage() {
                         </div>
                       </td>
 
-                      {/* Type Badge */}
+                      {/* Type Badge (only if linked to a process) */}
                       <td className="py-3.5 px-4">
-                        <span className="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-dark-input text-slate-200 border border-dark-border">
-                          {getTypeBadge(h.hearingType)}
-                        </span>
+                        {(h.caseId || h.caseNumber) && h.hearingType ? (
+                          <span className="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-dark-input text-slate-200 border border-dark-border">
+                            {getTypeBadge(h.hearingType)}
+                          </span>
+                        ) : (
+                          <span className="text-dark-muted font-mono text-xs">—</span>
+                        )}
                       </td>
 
-                      {/* Court Jurisdiction (Empty if not provided by user) */}
+                      {/* Court Jurisdiction (only if linked to a process) */}
                       <td className="py-3.5 px-4 text-slate-300 font-medium">
-                        {h.courtJurisdiction?.trim() || ''}
+                        {(h.caseId || h.caseNumber) && h.courtJurisdiction?.trim() ? (
+                          h.courtJurisdiction.trim()
+                        ) : (
+                          <span className="text-dark-muted font-mono text-xs">—</span>
+                        )}
                       </td>
 
                       {/* Status IA Busy/Ready Icon */}
@@ -687,8 +714,8 @@ export default function HearingsPage() {
                             </span>
                           </div>
                         ) : (
-                          <span className="text-xs text-dark-muted">
-                            {h.status === 'PROCESSING_TRANSCRIPTION' ? 'Identificando...' : ''}
+                          <span className="text-xs font-mono text-dark-muted">
+                            {h.status === 'PROCESSING_TRANSCRIPTION' ? 'Identificando...' : '—'}
                           </span>
                         )}
                       </td>
@@ -716,7 +743,7 @@ export default function HearingsPage() {
                             onClick={() => handleDeleteHearing(h.id)}
                             className="p-2 rounded-md hover:text-white hover:bg-dark-pill transition-colors min-h-[36px] min-w-[36px] touch-target-expand inline-flex items-center justify-center"
                             title="Excluir registro de audiência"
-                            aria-label={`Excluir audiência ${h.caseNumber}`}
+                            aria-label={`Excluir audiência ${h.caseNumber || h.mediaFilename || h.id}`}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -738,7 +765,8 @@ export default function HearingsPage() {
             const isVideo = isVideoHearing(h);
             const presiding = getPresidingParticipant(h);
             const peopleCount = h.participants?.length || 0;
-            const hasLocation = Boolean(h.courtJurisdiction && h.courtJurisdiction.trim().length > 0);
+            const hasProcess = Boolean(h.caseId || h.caseNumber);
+            const hasLocation = Boolean(hasProcess && h.courtJurisdiction && h.courtJurisdiction.trim().length > 0);
 
             return (
               <div
@@ -777,17 +805,19 @@ export default function HearingsPage() {
                       href={`/hearings/${h.id}`}
                       className="text-sm font-bold text-white hover:text-crimson transition-colors flex items-center gap-1.5"
                     >
-                      <span className="truncate">{h.mediaFilename || h.audioFilename || h.caseNumber}</span>
+                      <span className="truncate">{h.mediaFilename || h.audioFilename || h.caseNumber || 'Sessão Audiovisual'}</span>
                       <ArrowRight className="w-3.5 h-3.5 text-crimson opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
                     </Link>
                     <p className="font-mono text-[11px] text-dark-muted mt-0.5 truncate tabular-nums">
-                      {h.caseNumber}
+                      {h.caseNumber || 'Sem processo vinculado'}
                     </p>
 
                     <div className="flex items-center gap-2 mt-1.5 flex-wrap">
-                      <span className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-dark-input text-slate-300 border border-dark-border">
-                        {getTypeBadge(h.hearingType)}
-                      </span>
+                      {hasProcess && h.hearingType && (
+                        <span className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-dark-input text-slate-300 border border-dark-border">
+                          {getTypeBadge(h.hearingType)}
+                        </span>
+                      )}
                       <div className="flex items-center gap-1 text-[11px] text-emerald-400 bg-emerald-950/40 px-2 py-0.5 rounded-md border border-emerald-800/40 font-semibold">
                         <Check className="w-3 h-3" />
                         <span>Gemini 3.8 Flash</span>
@@ -912,7 +942,7 @@ export default function HearingsPage() {
                       onClick={() => handleDeleteHearing(h.id)}
                       className="p-2 rounded-md text-dark-muted hover:text-white hover:bg-dark-pill transition-colors min-h-[36px] min-w-[36px] touch-target-expand inline-flex items-center justify-center"
                       title="Excluir Registro de Audiência"
-                      aria-label={`Excluir audiência ${h.caseNumber}`}
+                      aria-label={`Excluir audiência ${h.caseNumber || h.mediaFilename || h.id}`}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -1017,11 +1047,11 @@ export default function HearingsPage() {
                 <div className="flex items-center gap-2">
                   <Video className="w-4 h-4 text-crimson shrink-0" />
                   <h3 className="text-sm font-bold text-white truncate">
-                    {previewHearing.mediaFilename || previewHearing.audioFilename || previewHearing.caseNumber}
+                    {previewHearing.mediaFilename || previewHearing.audioFilename || previewHearing.caseNumber || 'Sessão Audiovisual'}
                   </h3>
                 </div>
                 <p className="text-[11px] font-mono text-dark-muted mt-0.5 truncate tabular-nums">
-                  Processo {previewHearing.caseNumber}
+                  {previewHearing.caseNumber ? `Processo ${previewHearing.caseNumber}` : 'Sem processo vinculado'}
                   {previewHearing.courtJurisdiction?.trim() ? ` • ${previewHearing.courtJurisdiction}` : ''}
                 </p>
               </div>

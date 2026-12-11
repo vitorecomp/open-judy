@@ -13,6 +13,7 @@ import {
   BookOpen,
   ShieldCheck,
   Landmark,
+  FileText,
 } from 'lucide-react';
 import { useAuth } from '../lib/auth-context';
 
@@ -60,6 +61,12 @@ export default function Sidebar({
       href: '/cases',
       icon: Layers,
       active: pathname.startsWith('/cases'),
+    },
+    {
+      name: 'Documentos',
+      href: '/documents',
+      icon: FileText,
+      active: pathname.startsWith('/documents'),
     },
     {
       name: 'Pauta de Audiências',
@@ -291,19 +298,19 @@ export default function Sidebar({
               )}
             </Link>
 
-            {/* Quick Institutional Role Switcher */}
+            {/* Quick Institutional Role Switcher (2 lines x 2 buttons) */}
             {!isCollapsed && (
-              <div className="mt-2 grid grid-cols-4 gap-1 px-0.5">
+              <div className="mt-2 grid grid-cols-2 gap-1.5">
                 {availablePresets.map((p) => (
                   <button
                     type="button"
                     key={p.username}
                     onClick={() => switchProfile(p.role)}
                     aria-label={`Alternar perfil para ${p.name}`}
-                    className={`px-2 py-1 rounded text-[11px] font-semibold transition-colors whitespace-nowrap text-center touch-target-expand ${
+                    className={`px-2.5 py-1.5 rounded-md border text-xs font-semibold transition-colors whitespace-nowrap text-center touch-target-expand ${
                       role === p.role
-                        ? 'bg-crimson text-white shadow-sm'
-                        : 'text-dark-muted hover:text-white hover:bg-dark-pill'
+                        ? 'bg-crimson text-white border-crimson/80 shadow-sm'
+                        : 'bg-dark-card/60 border-dark-border text-dark-muted hover:text-white hover:bg-dark-pill'
                     }`}
                     title={p.name}
                   >

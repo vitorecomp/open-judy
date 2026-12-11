@@ -154,7 +154,9 @@ export default function AuditAndTasksPage() {
         entityType: 'HEARING',
         entityId: selectedHearingId,
         entityTitle: h
-          ? `${h.mediaFilename || h.caseNumber} (${h.caseNumber})`
+          ? h.caseNumber
+            ? `${h.mediaFilename || h.caseNumber} (${h.caseNumber})`
+            : h.mediaFilename || h.audioFilename || selectedHearingId
           : selectedHearingId,
         force: true,
       });
@@ -453,7 +455,9 @@ export default function AuditAndTasksPage() {
           >
             {hearings.map((h) => (
               <option key={h.id} value={h.id}>
-                {h.mediaFilename || h.caseNumber} ({h.caseNumber})
+                {h.caseNumber
+                  ? `${h.mediaFilename || h.caseNumber} (${h.caseNumber})`
+                  : h.mediaFilename || h.audioFilename || 'Audiência sem processo vinculado'}
               </option>
             ))}
           </select>

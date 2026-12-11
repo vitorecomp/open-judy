@@ -26,6 +26,19 @@ public class CaseService {
 
     private final Map<UUID, JudicialCase> cases = new ConcurrentHashMap<>();
 
+    public static boolean isFictitiousCaseNumber(String num) {
+        if (num == null || num.isBlank()) return true;
+        String trimmed = num.trim();
+        return trimmed.matches("^100000\\d-88\\.2026\\.8\\.26\\.0100$")
+                || trimmed.startsWith("0000000-00.");
+    }
+
+    public static boolean isFictitiousCase(JudicialCase c) {
+        if (c == null) return true;
+        if (isFictitiousCaseNumber(c.getCaseNumber())) return true;
+        return c.getSubject() != null && c.getSubject().startsWith("Autos vinculados à Audiência");
+    }
+
     @PostConstruct
     void init() {
         try {
@@ -34,13 +47,54 @@ public class CaseService {
                         STORE_PATH.toFile(),
                         new TypeReference<List<JudicialCase>>() {}
                 );
+                boolean dirty = false;
                 for (JudicialCase c : loaded) {
+                    if (isFictitiousCase(c)) {
+                        dirty = true;
+                        continue;
+                    }
                     if (c.getId() != null) {
+                        if (c.getHearingIds() == null) {
+                            c.setHearingIds(new ArrayList<>());
+                        }
                         cases.put(c.getId(), c);
                     }
                 }
+                if (dirty) {
+                    saveToDisk();
+                }
             }
         } catch (Exception ignored) {}
+    }
+
+    public void linkHearingToCase(UUID caseId, UUID hearingId) {
+        if (caseId == null || hearingId == null) return;
+        unlinkHearingFromCases(hearingId);
+        JudicialCase c = cases.get(caseId);
+        if (c != null) {
+            if (c.getHearingIds() == null) {
+                c.setHearingIds(new ArrayList<>());
+            }
+            if (!c.getHearingIds().contains(hearingId)) {
+                c.getHearingIds().add(hearingId);
+                c.setUpdatedAt(Instant.now());
+                saveToDisk();
+            }
+        }
+    }
+
+    public void unlinkHearingFromCases(UUID hearingId) {
+        if (hearingId == null) return;
+        boolean modified = false;
+        for (JudicialCase c : cases.values()) {
+            if (c.getHearingIds() != null && c.getHearingIds().remove(hearingId)) {
+                c.setUpdatedAt(Instant.now());
+                modified = true;
+            }
+        }
+        if (modified) {
+            saveToDisk();
+        }
     }
 
     private void saveToDisk() {

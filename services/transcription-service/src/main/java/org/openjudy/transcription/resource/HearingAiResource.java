@@ -139,6 +139,10 @@ public class HearingAiResource {
         if (schemaInitialized) return;
         try (Connection conn = dataSource.getConnection()) {
             String[] ddls = new String[]{
+                    "ALTER TABLE tb_hearings ALTER COLUMN case_id DROP NOT NULL",
+                    "ALTER TABLE tb_hearings ADD COLUMN IF NOT EXISTS case_number VARCHAR(64)",
+                    "ALTER TABLE tb_hearings ADD COLUMN IF NOT EXISTS process_number VARCHAR(64)",
+                    "ALTER TABLE tb_ata_drafts ALTER COLUMN case_number DROP NOT NULL",
                     "ALTER TABLE tb_hearing_summaries ADD COLUMN IF NOT EXISTS disputed_facts JSONB DEFAULT '[]'::jsonb",
                     "ALTER TABLE tb_hearing_summaries ADD COLUMN IF NOT EXISTS contradictions JSONB DEFAULT '[]'::jsonb",
                     "ALTER TABLE tb_hearing_summaries ADD COLUMN IF NOT EXISTS timeline JSONB DEFAULT '[]'::jsonb",
@@ -528,7 +532,7 @@ public class HearingAiResource {
     }
 
     private HearingMeta loadHearingMeta(UUID hearingId) {
-        String caseNumber = hearingId.toString();
+        String caseNumber = null;
         String courtJurisdiction = "Vara Criminal / Tribunal do Júri";
         String hearingType = "INSTRUCAO_E_JULGAMENTO";
         String judgeName = "";
@@ -540,7 +544,9 @@ public class HearingAiResource {
 
         try (Connection conn = dataSource.getConnection()) {
             String sql = """
-                    SELECT h.hearing_type, c.case_number, c.court_jurisdiction, c.judge_name,
+                    SELECT h.hearing_type,
+                           COALESCE(c.case_number, h.case_number, h.process_number) AS case_number,
+                           c.court_jurisdiction, c.judge_name,
                            c.legal_branch, c.subject, c.plaintiff_name, c.defendant_name
                     FROM tb_hearings h
                     LEFT JOIN tb_cases c ON h.case_id = c.id
@@ -553,8 +559,11 @@ public class HearingAiResource {
                         if (rs.getString("hearing_type") != null && !rs.getString("hearing_type").isBlank()) {
                             hearingType = rs.getString("hearing_type");
                         }
-                        if (rs.getString("case_number") != null && !rs.getString("case_number").isBlank()) {
-                            caseNumber = rs.getString("case_number");
+                        String rawCn = rs.getString("case_number");
+                        if (rawCn != null && !rawCn.isBlank()
+                                && !rawCn.trim().matches("^100000\\d-88\\.2026\\.8\\.26\\.0100$")
+                                && !rawCn.trim().startsWith("0000000-00.")) {
+                            caseNumber = rawCn.trim();
                         }
                         if (rs.getString("court_jurisdiction") != null && !rs.getString("court_jurisdiction").isBlank()) {
                             courtJurisdiction = rs.getString("court_jurisdiction");
@@ -615,6 +624,56 @@ public class HearingAiResource {
                 defendantName,
                 participants
         );
+    }
+
+    @PUT
+    @Path("/{hearingId}/case-link")
+    public Response updateHearingCaseLink(@PathParam("hearingId") UUID hearingId, Map<String, Object> body) {
+        ensureDatabaseSchemaAndPrompts();
+        UUID caseId = null;
+        if (body != null && body.get("caseId") != null && !body.get("caseId").toString().isBlank()
+                && !"null".equalsIgnoreCase(body.get("caseId").toString().trim())) {
+            try {
+                caseId = UUID.fromString(body.get("caseId").toString().trim());
+            } catch (Exception ignored) {}
+        }
+        String caseNumber = null;
+        if (body != null) {
+            Object rawCn = body.get("caseNumber") != null ? body.get("caseNumber") : body.get("processNumber");
+            if (rawCn != null && !rawCn.toString().isBlank() && !"null".equalsIgnoreCase(rawCn.toString().trim())) {
+                caseNumber = rawCn.toString().trim();
+            }
+        }
+        try (Connection conn = dataSource.getConnection()) {
+            // Check if caseId exists in tb_cases before setting FK
+            UUID dbCaseId = null;
+            if (caseId != null) {
+                try (PreparedStatement chk = conn.prepareStatement("SELECT id FROM tb_cases WHERE id = ?")) {
+                    chk.setObject(1, caseId);
+                    try (ResultSet rs = chk.executeQuery()) {
+                        if (rs.next()) {
+                            dbCaseId = caseId;
+                        }
+                    }
+                }
+            }
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "UPDATE tb_hearings SET case_id = ?, case_number = ?, process_number = ?, updated_at = NOW() WHERE id = ?")) {
+                ps.setObject(1, dbCaseId);
+                ps.setString(2, caseNumber);
+                ps.setString(3, caseNumber);
+                ps.setObject(4, hearingId);
+                ps.executeUpdate();
+            }
+        } catch (Exception e) {
+            LOG.warn("Could not update tb_hearings case link for " + hearingId + ": " + e.getMessage());
+        }
+        Map<String, Object> res = new LinkedHashMap<>();
+        res.put("hearingId", hearingId);
+        res.put("caseId", caseId);
+        res.put("caseNumber", caseNumber);
+        res.put("processNumber", caseNumber);
+        return Response.ok(res).build();
     }
 
     // =========================================================================
@@ -726,8 +785,11 @@ public class HearingAiResource {
                 }
                 """;
 
+        String caseLabel = (meta.caseNumber() != null && !meta.caseNumber().isBlank())
+                ? meta.caseNumber()
+                : "Não vinculado";
         String userPrompt = "Metadados do Processo:\n"
-                + "- Processo: " + meta.caseNumber() + "\n"
+                + "- Processo: " + caseLabel + "\n"
                 + "- Órgão/Vara: " + meta.courtJurisdiction() + "\n"
                 + "- Tipo de Audiência: " + meta.hearingType() + "\n"
                 + "- Participantes Identificados: " + String.join(", ", meta.participantsFormatted()) + "\n\n"
@@ -736,6 +798,12 @@ public class HearingAiResource {
         AtaDraftDTO dto;
         Instant now = Instant.now();
         String defaultJudge = (meta.judgeName() != null && !meta.judgeName().isBlank()) ? meta.judgeName() : "Magistrado(a) Presidente";
+        String defaultTitle = (meta.caseNumber() != null && !meta.caseNumber().isBlank())
+                ? "TERMO DE AUDIÊNCIA - PROCESSO " + meta.caseNumber()
+                : "TERMO DE AUDIÊNCIA (" + meta.hearingType() + ")";
+        String defaultCaseIdText = (meta.caseNumber() != null && !meta.caseNumber().isBlank())
+                ? "Processo nº " + meta.caseNumber() + " (" + meta.hearingType() + ")"
+                : "Audiência avulsa sem processo vinculado (" + meta.hearingType() + ")";
 
         try {
             String rawJson = VertexAiClient.generateContent(TEXT_MODEL, systemInstruction, userPrompt, 0.2, "application/json");
@@ -744,9 +812,9 @@ public class HearingAiResource {
             dto = new AtaDraftDTO(
                     UUID.randomUUID(),
                     hearingId,
-                    node.path("title").asText("TERMO DE AUDIÊNCIA - PROCESSO " + meta.caseNumber()),
+                    node.path("title").asText(defaultTitle),
                     node.path("judicialHeader").asText(meta.courtJurisdiction()),
-                    node.path("caseIdentification").asText("Processo nº " + meta.caseNumber() + " (" + meta.hearingType() + ")"),
+                    node.path("caseIdentification").asText(defaultCaseIdText),
                     node.path("presenceList").asText(String.join("; ", meta.participantsFormatted())),
                     node.path("testimonySummary").asText(""),
                     node.path("proceduralDecisions").asText(""),
@@ -776,19 +844,19 @@ public class HearingAiResource {
                     ? "Partes e procuradores identificados na gravação audiovisual"
                     : String.join("; ", meta.participantsFormatted());
             String fullText = "PODER JUDICIÁRIO — " + meta.courtJurisdiction() + "\n"
-                    + "TERMO DE AUDIÊNCIA (" + meta.hearingType() + ") — PROCESSO Nº " + meta.caseNumber() + "\n\n"
+                    + defaultTitle + "\n\n"
                     + "PRESENTES: " + presence + ".\n\n"
                     + "SÍNTESE DOS ATOS E DEPOIMENTOS:\n" + testimonySb + "\n"
-                    + "DELIBERAÇÕES FINAIS: Registrada a mídia audiovisual integral com transcrição sincronizada nos autos digitais. Nada mais havendo, foi encerrada a sessão.";
+                    + "DELIBERAÇÕES FINAIS: Registrada a mídia audiovisual integral com transcrição sincronizada. Nada mais havendo, foi encerrada a sessão.";
             dto = new AtaDraftDTO(
                     UUID.randomUUID(),
                     hearingId,
-                    "TERMO DE AUDIÊNCIA - PROCESSO Nº " + meta.caseNumber(),
+                    defaultTitle,
                     meta.courtJurisdiction(),
-                    "Processo nº " + meta.caseNumber() + " — " + meta.hearingType(),
+                    defaultCaseIdText,
                     presence,
                     testimonySb.toString().trim(),
-                    "Homologados os atos instrutórios e determinada a juntada da mídia e transcrição diarizada aos autos.",
+                    "Homologados os atos instrutórios e determinada a juntada da mídia e transcrição diarizada.",
                     "Nada mais havendo, determinou o(a) Magistrado(a) o encerramento do presente termo.",
                     fullText,
                     false,
@@ -1467,8 +1535,11 @@ public class HearingAiResource {
 
         // 1. Build rich Executive Summary grounded in blocks and segments
         StringBuilder execSb = new StringBuilder();
-        execSb.append("Sessão judicial referente ao Processo nº ").append(meta.caseNumber())
-                .append(" (").append(meta.hearingType()).append("), contando com ")
+        execSb.append("Sessão judicial (").append(meta.hearingType()).append(")");
+        if (meta.caseNumber() != null && !meta.caseNumber().isBlank()) {
+            execSb.append(" referente ao Processo nº ").append(meta.caseNumber());
+        }
+        execSb.append(", contando com ")
                 .append(segments.size()).append(" segmentos transcritos e diarizados ao longo de ")
                 .append(Math.max(1, blocks.size())).append(" parte(s) de gravação audiovisual");
         if (!meta.participantsFormatted().isEmpty()) {
@@ -1625,7 +1696,7 @@ public class HearingAiResource {
             TranscriptSegmentDTO sFirst = substantiveSegs.get(0);
             TranscriptSegmentDTO sLast = substantiveSegs.get(substantiveSegs.size() - 1);
             Map<String, Object> df = new LinkedHashMap<>();
-            df.put("topic", "Objeto Central da Audiência — Processo " + meta.caseNumber());
+            df.put("topic", "Objeto Central da Audiência" + (meta.caseNumber() != null ? " — Processo " + meta.caseNumber() : ""));
             df.put("description", "Delimitação dos fatos, direitos e obrigações debatidos pelas partes durante a sessão audiovisual.");
             df.put("plaintiffPosition", sFirst.speakerName() + " [" + sFirst.startTimeFormatted() + "]: \"" + truncateText(sFirst.text(), 180) + "\"");
             df.put("defendantPosition", sLast.speakerName() + " [" + sLast.startTimeFormatted() + "]: \"" + truncateText(sLast.text(), 180) + "\"");

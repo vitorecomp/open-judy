@@ -54,6 +54,13 @@ export default function HearingWorkspacePage() {
   const [isReprocessing, setIsReprocessing] = useState<boolean>(false);
   const [reprocessBannerMsg, setReprocessBannerMsg] = useState<string | null>(null);
 
+  // Optional 1 Processo -> N Audiências link state
+  const [availableCases, setAvailableCases] = useState<import('@/lib/types').Case[]>([]);
+  const [isEditingCaseLink, setIsEditingCaseLink] = useState<boolean>(false);
+  const [linkCaseId, setLinkCaseId] = useState<string>('');
+  const [linkCaseNumber, setLinkCaseNumber] = useState<string>('');
+  const [isSavingCaseLink, setIsSavingCaseLink] = useState<boolean>(false);
+
   // Audio/Video Playback & Timestamp synchronization state
   const [currentPlaybackMs, setCurrentPlaybackMs] = useState<number>(0);
   const [seekTargetMs, setSeekTargetMs] = useState<number | null>(null);
@@ -85,7 +92,12 @@ export default function HearingWorkspacePage() {
   }, []);
 
   useEffect(() => {
-    api.getHearing(hearingId).then(setHearing);
+    api.getHearing(hearingId).then((h) => {
+      setHearing(h);
+      setLinkCaseId(h.caseId || '');
+      setLinkCaseNumber(h.caseNumber || '');
+    });
+    api.listCases().then((list) => setAvailableCases(Array.isArray(list) ? list : [])).catch(() => {});
     api.getTranscript(hearingId).then(setSegments);
     api.getBlocks(hearingId).then(setBlocks);
     api.getTelemetrySummary().then(setTelemetry);
@@ -325,7 +337,7 @@ export default function HearingWorkspacePage() {
           ? 'VIDEO'
           : 'AUDIO');
       const nextPromptTag = `${activePromptCode} v${activePromptVersion} (OPT_V1_DIARIZATION_SURGICAL)`;
-      await api.reprocessHearing(hearingId, hearing.caseNumber, mediaFile, mType);
+      await api.reprocessHearing(hearingId, hearing.caseNumber || null, mediaFile, mType);
       setHearing((prev) =>
         prev
           ? {
@@ -353,6 +365,42 @@ export default function HearingWorkspacePage() {
       );
     } finally {
       setIsReprocessing(false);
+    }
+  };
+
+  const handleSaveCaseLink = async () => {
+    if (!hearing) return;
+    setIsSavingCaseLink(true);
+    try {
+      const cleanId = linkCaseId.trim() || null;
+      const foundCase = cleanId ? availableCases.find((c) => c.id === cleanId) : undefined;
+      const cleanNum = foundCase?.caseNumber || linkCaseNumber.trim() || null;
+      const linkedCourt = foundCase?.courtJurisdiction || '';
+      const updated = await api.updateHearing(hearing.id, {
+        caseId: cleanId,
+        caseNumber: cleanNum,
+        processNumber: cleanNum,
+        courtJurisdiction: cleanId ? linkedCourt : '',
+      });
+      setHearing(updated);
+      setIsEditingCaseLink(false);
+    } catch (_) {
+      const cleanId = linkCaseId.trim() || null;
+      const foundCase = cleanId ? availableCases.find((c) => c.id === cleanId) : undefined;
+      setHearing((prev) =>
+        prev
+          ? {
+              ...prev,
+              caseId: cleanId,
+              caseNumber: foundCase?.caseNumber || linkCaseNumber.trim() || null,
+              processNumber: foundCase?.caseNumber || linkCaseNumber.trim() || null,
+              courtJurisdiction: cleanId ? foundCase?.courtJurisdiction || '' : '',
+            }
+          : prev
+      );
+      setIsEditingCaseLink(false);
+    } finally {
+      setIsSavingCaseLink(false);
     }
   };
 
@@ -409,20 +457,127 @@ export default function HearingWorkspacePage() {
                 >
                   <ArrowLeft className="w-4 h-4" />
                 </Link>
-                <div>
+                <div className="min-w-0">
                   <span className="block text-[11px] font-bold tracking-widest uppercase text-amber-400/90">
-                    AUTOS Nº (PADRÃO CNJ) • TERMO DE AUDIÊNCIA RES. CNJ Nº 105/2010
+                    TERMO DE AUDIÊNCIA RES. CNJ Nº 105/2010 • {hearing.caseNumber ? 'AUTOS VINCULADOS (PADRÃO CNJ)' : 'PROCESSO VINCULADO (OPCIONAL)'}
                   </span>
-                  <span className="font-mono text-sm sm:text-base font-bold text-white tracking-tight">
-                    {hearing.caseNumber}
-                  </span>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-mono text-sm sm:text-base font-bold text-white tracking-tight truncate">
+                      {hearing.caseNumber || hearing.mediaFilename || hearing.audioFilename || 'Sessão Audiovisual'}
+                    </span>
+                    {hearing.caseNumber ? (
+                      hearing.caseId ? (
+                        <Link
+                          href={`/cases/${hearing.caseId}`}
+                          className="px-2 py-0.5 rounded text-[11px] font-mono font-semibold bg-crimson/15 text-sky-200 border border-crimson/40 hover:bg-crimson/25 transition-colors"
+                        >
+                          Ver Autos
+                        </Link>
+                      ) : null
+                    ) : (
+                      <span className="px-2 py-0.5 rounded text-[11px] font-mono font-medium bg-dark-input text-dark-muted border border-dark-border">
+                        Sem processo vinculado
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLinkCaseId(hearing.caseId || '');
+                        setLinkCaseNumber(hearing.caseNumber || '');
+                        setIsEditingCaseLink((prev) => !prev);
+                      }}
+                      className="px-2 py-0.5 rounded text-[11px] font-semibold bg-dark-input hover:bg-dark-pill text-slate-300 hover:text-white border border-dark-border transition-colors"
+                    >
+                      {hearing.caseNumber ? 'Alterar / Desvincular Processo' : 'Vincular Processo'}
+                    </button>
+                  </div>
                 </div>
               </div>
 
+              {isEditingCaseLink && (
+                <div className="mt-2 p-3 rounded-lg bg-dark-input/90 border border-dark-border space-y-2 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-white">
+                      Vincular Audiência a Processo (Opcional — 1 Processo → N Audiências)
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <select
+                      value={linkCaseId}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setLinkCaseId(val);
+                        if (!val) {
+                          setLinkCaseNumber('');
+                        } else {
+                          const found = availableCases.find((c) => c.id === val);
+                          if (found) setLinkCaseNumber(found.caseNumber || '');
+                        }
+                      }}
+                      aria-label="Selecionar processo para vincular à audiência"
+                      className="flex-1 min-w-[240px] bg-dark-bg border border-dark-border rounded-lg px-3 py-1.5 text-white focus:outline-none focus:border-crimson transition-colors"
+                    >
+                      <option value="">Sem processo vinculado (Opcional)</option>
+                      {availableCases.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.caseNumber} {c.subject ? `— ${c.subject}` : ''}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      disabled={isSavingCaseLink}
+                      onClick={handleSaveCaseLink}
+                      className="px-3 py-1.5 rounded-lg bg-crimson hover:bg-crimson-dark text-white font-semibold transition-colors"
+                    >
+                      {isSavingCaseLink ? 'Salvando...' : 'Salvar'}
+                    </button>
+                    {hearing.caseNumber && (
+                      <button
+                        type="button"
+                        disabled={isSavingCaseLink}
+                        onClick={async () => {
+                          setLinkCaseId('');
+                          setLinkCaseNumber('');
+                          setIsSavingCaseLink(true);
+                          try {
+                            const updated = await api.updateHearing(hearing.id, {
+                              caseId: null,
+                              caseNumber: null,
+                              processNumber: null,
+                            });
+                            setHearing(updated);
+                          } catch (_) {
+                            setHearing((prev) =>
+                              prev ? { ...prev, caseId: null, caseNumber: null, processNumber: null } : prev
+                            );
+                          } finally {
+                            setIsSavingCaseLink(false);
+                            setIsEditingCaseLink(false);
+                          }
+                        }}
+                        className="px-2.5 py-1.5 rounded-lg bg-dark-bg hover:bg-dark-pill border border-dark-border text-dark-muted hover:text-white transition-colors"
+                      >
+                        Desvincular
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setIsEditingCaseLink(false)}
+                      className="px-2.5 py-1.5 rounded-lg bg-dark-bg hover:bg-dark-pill border border-dark-border text-dark-muted hover:text-white transition-colors"
+                    >
+                      Cancelar
+                    </button>
+                  </div>
+                </div>
+              )}
+
               <div className="pl-11 flex items-center gap-2 flex-wrap pt-0.5">
-                <span className="px-2 py-0.5 rounded text-xs font-bold bg-dark-input text-slate-200 border border-dark-border">
-                  ATO: {hearing.hearingType.replace(/_/g, ' ')}
-                </span>
+                {(hearing.caseId || hearing.caseNumber) && hearing.hearingType && (
+                  <span className="px-2 py-0.5 rounded text-xs font-bold bg-dark-input text-slate-200 border border-dark-border">
+                    ATO: {hearing.hearingType.replace(/_/g, ' ')}
+                  </span>
+                )}
                 <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-bold border ${
                   isVideo
                     ? 'bg-crimson/15 text-sky-200 border-crimson/40'
@@ -431,7 +586,7 @@ export default function HearingWorkspacePage() {
                   {isVideo ? <Video className="w-3.5 h-3.5 text-crimson" /> : <Music className="w-3.5 h-3.5 text-indigo-400" />}
                   <span>{isVideo ? 'Registro Audiovisual' : 'Registro Fonográfico'}</span>
                 </span>
-                {hearing.courtJurisdiction && hearing.courtJurisdiction.trim().length > 0 && (
+                {(hearing.caseId || hearing.caseNumber) && hearing.courtJurisdiction && hearing.courtJurisdiction.trim().length > 0 && (
                   <span className="text-xs text-slate-300 flex items-center gap-1">
                     <Building2 className="w-3.5 h-3.5 text-amber-400" />
                     <span>{hearing.courtJurisdiction}</span>

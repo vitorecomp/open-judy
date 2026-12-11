@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none">
+  <!-- Background: Ardósia Noturna de Plenário (#0b0f17) & Grafite de Gabinete (#111827) -->
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#0b0f17" />
+  <rect x="4" y="4" width="56" height="56" rx="12" fill="#111827" stroke="#1e293b" stroke-width="1.5" />
+
+  <!-- Outer Hairline Frame: Azul Soberania CNJ (#2563eb) -->
+  <rect x="2.75" y="2.75" width="58.5" height="58.5" rx="13.25" stroke="#2563eb" stroke-width="1.5" stroke-opacity="0.85" />
+
+  <!-- Corner Forensic Registration Marks (Azul Soberania CNJ) -->
+  <path d="M10 15V11.5C10 10.6716 10.6716 10 11.5 10H15" stroke="#3b82f6" stroke-width="1.75" stroke-linecap="round" />
+  <path d="M54 15V11.5C54 10.6716 53.3284 10 52.5 10H49" stroke="#3b82f6" stroke-width="1.75" stroke-linecap="round" />
+  <path d="M10 49V52.5C10 53.3284 10.6716 54 11.5 54H15" stroke="#3b82f6" stroke-width="1.75" stroke-linecap="round" />
+  <path d="M54 49V52.5C54 53.3284 53.3284 54 52.5 54H49" stroke="#3b82f6" stroke-width="1.75" stroke-linecap="round" />
+
+  <!-- Tribunal Pediment (Top Arch / Frontão Jurisdicional) -->
+  <path d="M18 19L32 12L46 19" stroke="#fbbf24" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+  <line x1="16" y1="22.5" x2="48" y2="22.5" stroke="#f59e0b" stroke-width="2.5" stroke-linecap="round" />
+
+  <!-- Central Pillar & Scales of Justice (Ouro Regimental #fbbf24 / #d97706) -->
+  <line x1="32" y1="15" x2="32" y2="47" stroke="#fbbf24" stroke-width="3" stroke-linecap="round" />
+
+  <!-- Left Scale Pan -->
+  <path d="M20 22.5L15.5 34H24.5L20 22.5Z" stroke="#fbbf24" stroke-width="2" stroke-linejoin="round" fill="#d97706" fill-opacity="0.22" />
+  <path d="M14.5 34C14.5 36.8 16.96 38.5 20 38.5C23.04 38.5 25.5 36.8 25.5 34H14.5Z" fill="#fbbf24" />
+
+  <!-- Right Scale Pan -->
+  <path d="M44 22.5L39.5 34H48.5L44 22.5Z" stroke="#fbbf24" stroke-width="2" stroke-linejoin="round" fill="#d97706" fill-opacity="0.22" />
+  <path d="M38.5 34C38.5 36.8 40.96 38.5 44 38.5C47.04 38.5 49.5 36.8 49.5 34H38.5Z" fill="#fbbf24" />
+
+  <!-- Center Fulcrum Node (Digital Custody & AI Verification Node) -->
+  <circle cx="32" cy="22.5" r="4.2" fill="#0b0f17" stroke="#fbbf24" stroke-width="2.2" />
+  <circle cx="32" cy="22.5" r="1.8" fill="#3b82f6" />
+
+  <!-- Tribunal Base Plinth -->
+  <path d="M22 47H42" stroke="#fbbf24" stroke-width="2.75" stroke-linecap="round" />
+  <path d="M18 51H46" stroke="#d97706" stroke-width="3" stroke-linecap="round" />
+</svg>

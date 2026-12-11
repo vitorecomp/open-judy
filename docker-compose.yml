@@ -452,6 +452,37 @@ services:
       timeout: 5s
       retries: 5
 
+  # Dedicated Judicial PDF Document Management & Full-Text Search Service
+  document-service:
+    build:
+      context: .
+      dockerfile: services/Dockerfile.dev
+    container_name: open-judy-document-service
+    ports:
+      - "8092:8092"
+      - "5018:5005"
+    environment:
+      SERVICE_NAME: document-service
+      DB_HOST: alloydb-local
+      DB_PORT: "5432"
+      DB_NAME: open_judy_db
+      DB_USER: judy_user
+      DB_PASSWORD: judy_password
+      DOCUMENTS_STORAGE_DIR: /data/documents
+      QUARKUS_HTTP_HOST: "0.0.0.0"
+      QUARKUS_HTTP_PORT: "8092"
+    volumes:
+      - ./services:/workspace/services:z
+      - maven_cache:/root/.m2
+      - documents_data:/data/documents
+    depends_on:
+      - alloydb-local
+    healthcheck:
+      test: "curl -f http://localhost:8092/q/health/ready"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
   # =================================================================
   # 3. ASYNC PIPELINES & WORKERS (PYTHON RESILIENT CONSUMERS)
   # =================================================================
@@ -513,6 +544,7 @@ services:
       INDEXER_SERVICE_URL: http://indexer-service:8089
       NOTEBOOK_SERVICE_URL: http://notebook-service:8090
       TASK_AUDIT_SERVICE_URL: http://task-audit-service:8091
+      DOCUMENT_SERVICE_URL: http://document-service:8092
       NEXT_PUBLIC_KEYCLOAK_URL: http://localhost:${KEYCLOAK_PORT:-8080}
       NEXT_PUBLIC_KEYCLOAK_REALM: open-judy
       NEXT_PUBLIC_KEYCLOAK_CLIENT_ID: open-judy-ui
@@ -531,6 +563,7 @@ services:
       - agent-garden
       - indexer-service
       - notebook-service
+      - document-service
       - keycloak
 
   # =================================================================
@@ -557,9 +590,10 @@ services:
       - agent-garden
       - indexer-service
       - notebook-service
+      - document-service
       - keycloak
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:80/lb-health | grep -q '\"status\":\"UP\"'"]
+      test: "wget -q --spider http://127.0.0.1:80/lb-health"
       interval: 10s
       timeout: 5s
       retries: 5
@@ -574,3 +608,4 @@ volumes:
   rabbitmq_data:
   elasticsearch_data:
   maven_cache:
+  documents_data:

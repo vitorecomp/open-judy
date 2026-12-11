@@ -43,7 +43,10 @@ class TranscriptionPipeline:
             return
 
         hearing_id = payload.get("hearingId") or payload.get("hearing_id")
-        case_number = payload.get("caseNumber") or payload.get("case_number", "0000000-00.0000.0.00.0000")
+        raw_cn = payload.get("caseNumber") or payload.get("case_number") or payload.get("processNumber")
+        case_number = str(raw_cn).strip() if raw_cn and str(raw_cn).strip().lower() not in ("null", "none") else None
+        if case_number and (case_number.startswith("0000000-") or (case_number.startswith("100000") and case_number.endswith("-88.2026.8.26.0100"))):
+            case_number = None
         media_type = payload.get("mediaType") or payload.get("media_type", "VIDEO")
         filename = payload.get("filename") or payload.get("mediaFilename") or payload.get("originalFilename") or "audio.mp4"
         force_reprocess = bool(payload.get("forceReprocess") or payload.get("force_reprocess", False))

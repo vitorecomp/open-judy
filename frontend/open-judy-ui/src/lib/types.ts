@@ -73,6 +73,28 @@ export interface CaseDocument {
   updatedAt: string;
 }
 
+export interface JudicialDocument {
+  id: string;
+  title: string;
+  filename: string;
+  documentType: string;
+  description?: string | null;
+  contentText?: string | null;
+  searchSnippet?: string | null;
+  matchCount?: number;
+  pageCount: number;
+  fileSize: number;
+  mimeType: string;
+  storagePath?: string | null;
+  sha256Hash?: string | null;
+  caseId?: string | null;
+  caseNumber?: string | null;
+  uploadedBy?: string | null;
+  status: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface Case {
   id: string;
   caseNumber: string;
@@ -279,8 +301,9 @@ export type MediaType = 'AUDIO' | 'VIDEO';
 
 export interface Hearing {
   id: string;
-  caseId: string;
-  caseNumber: string;
+  caseId?: string | null;
+  caseNumber?: string | null;
+  processNumber?: string | null;
   courtJurisdiction: string;
   hearingType: HearingType;
   scheduledDateTime: string;
